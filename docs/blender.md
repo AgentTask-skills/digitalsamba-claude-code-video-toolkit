@@ -121,6 +121,7 @@ the scene, and no shot spec setting covers it yet. The page says so.
 | A prop inside a moving container | [Clearance to the inner walls](blender/discoveries/box-clearance.md) |
 | A stool that fits the seated pose and lets the legs past | [Seat clearance](blender/discoveries/seat-clearance.md) |
 | A walk that has to pass for a real person's, from motion capture | [A recorded walk](blender/discoveries/recorded-walk.md) |
+| Whether a free movement clip stands like a person | [How a clip stands](blender/discoveries/clip-stance.md) |
 | Lips that close on the right consonants | [Speech cues](blender/discoveries/speech-cues.md) |
 
 ### Framing and portraits
