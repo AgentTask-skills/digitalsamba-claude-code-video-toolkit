@@ -28,7 +28,7 @@ second half works for any project with a git history: `tools/release_short.py` r
    Contributors section and then the generated list under "All commits". Highlights lead with anything a user has
    to do (a breaking change, a security fix), link the Short, and name who made each thing. Run them through
    `tools/copy_lint.py` first.
-7. **Link the Short** from the README, set its Related video in YouTube Studio (the API cannot), and write the
+7. **Link the Short** from the README (replace the "New in" line under "See What It Makes"), set its Related video in YouTube Studio (the API cannot), and write the
    date of its stats check where the project keeps its status.
 
 ## The release Short

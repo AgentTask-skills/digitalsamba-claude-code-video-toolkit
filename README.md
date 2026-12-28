@@ -23,10 +23,14 @@ Every frame below was generated in this workspace. Click one to watch it.
 before Blender renders a frame. Blender is optional: nothing else in the toolkit needs it.
 [How it works](docs/blender.md), and what your machine needs.
 
-| | | |
-|:--:|:--:|:--:|
-| <a href="https://www.youtube.com/watch?v=3HjPatdeal4"><img src="assets/readme-thumbs/made-with-itself.jpg" width="285" alt="Made with itself: the toolkit's own video, made in the toolkit"></a> | <a href="https://demos.digitalsamba.com/video/ds-release-650.mp4"><img src="assets/readme-thumbs/ds-release-650.jpg" width="285" alt="Release-notes video with product UI rebuilt from source"></a> | <a href="https://www.youtube.com/watch?v=CgxzhKQ0Afg"><img src="assets/readme-thumbs/just-a-quick-one.jpg" width="285" alt="Just a Quick One: a 3D character in his kitchen with a mug of tea, and a small computer with a face on the counter"></a> |
-| **Made with itself**<br>the toolkit in 90 seconds,<br>with its measured bill | **Release-notes video**<br>product UI rebuilt from source,<br>no screen recording | **Just a Quick One**<br>the trailer: a 3D character<br>acting from a JSON spec |
+| | |
+|:--:|:--:|
+| <a href="https://www.youtube.com/watch?v=pq3qFNkrOdM"><img src="assets/readme-thumbs/happy-christmas.jpg" width="430" alt="Happy Christmas: a 3D character in a Santa hat and a cat on a leather sofa"></a> | <a href="https://www.youtube.com/watch?v=3HjPatdeal4"><img src="assets/readme-thumbs/made-with-itself.jpg" width="430" alt="Made with itself: the toolkit's own video, made in the toolkit"></a> |
+| **Happy Christmas**<br>our year, told from a sofa<br>that is made of code | **Made with itself**<br>the toolkit in 90 seconds,<br>with its measured bill |
+| <a href="https://demos.digitalsamba.com/video/ds-release-650.mp4"><img src="assets/readme-thumbs/ds-release-650.jpg" width="430" alt="Release-notes video with product UI rebuilt from source"></a> | <a href="https://www.youtube.com/watch?v=CgxzhKQ0Afg"><img src="assets/readme-thumbs/just-a-quick-one.jpg" width="430" alt="Just a Quick One: a 3D character in his kitchen with a mug of tea, and a small computer with a face on the counter"></a> |
+| **Release-notes video**<br>product UI rebuilt from source,<br>no screen recording | **Just a Quick One**<br>the trailer: a 3D character<br>acting from a JSON spec |
+
+**New in 0.33**: [watch the release in a minute](https://www.youtube.com/watch?v=7vjd_3SAlhw), with offline voice cloning and subtitles in your colours.
 
 Every finished example is in the [showcase table](docs/features.md#templates), and new ones land on the [YouTube channel](https://www.youtube.com/@agentvideotoolkit) first ([subscribe](https://www.youtube.com/@agentvideotoolkit?sub_confirmation=1)).
 

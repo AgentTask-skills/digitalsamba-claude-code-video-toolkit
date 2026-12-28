@@ -67,6 +67,7 @@ See `examples/` for finished projects you can learn from (newest first, scroll d
 
 | Date | Demo | Description |
 |------|------|-------------|
+| 2026-12-25 | [happy-christmas](https://www.youtube.com/watch?v=pq3qFNkrOdM) | 3:31 Christmas greeting that looks back on the year: a 3D character and a cat on a sofa, acting from a JSON shot list in Blender, with a cloned voice (Qwen3-TTS), a TV drawn in Remotion, a fire from LTX-2, a carol sung by the clone (ACE-Step), a woodland from Unreal Engine and a Manim ident (Blender and Unreal, optional) |
 | 2026-11-20 | [blender-support](https://www.youtube.com/watch?v=DnsaPJOhHT8) | 4:43 introduction to Blender support, presented by a 3D model of the author at a chalkboard: the `lecture` template, with an opening on the hall, closer shots from a second 3D camera and narration-timed chalk (Blender, optional) |
 | 2026-11-16 | [what-it-costs](https://www.youtube.com/watch?v=5Xp0GG_4qKU) | 2:35, the first Getting started episode: what the toolkit costs to run, in four chapters, each scene drawn on the words of its narration and every figure from a facts file with its source; the opening is the toolkit's own ident, made from its SVG mark in Blender, and a 9:16 Short is cut from each chapter (`templates/howto`) |
 | 2026-11-14 | [just-a-quick-one](https://www.youtube.com/watch?v=CgxzhKQ0Afg) | 1:44 trailer for the toolkit: a 3D character in a kitchen acting from a JSON shot spec (the walk, the mug, the laptop lid and the sip are verbs in a file), every camera checked before a frame was rendered (Blender, optional) |
