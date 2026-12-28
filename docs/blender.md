@@ -285,6 +285,17 @@ On a Linux server without one it still runs if Mesa's software renderer is insta
 the CPU, so it is slow; `--engine cycles` is the dependable choice there. Time either with `doctor` before
 committing to a long render.
 
+**Denoise on the GPU in your own Cycles scripts.** `scene.cycles.denoising_use_gpu = True` took a close shot of a face
+from 4.0 to 2.4 s a frame (median of six each way, 880x1108, 24 samples, Blender 5.3 on an M4 Mac). No pixel moved by
+more than 1 level of 255. A room on a rented GPU gained too
+([what a furnished room costs](blender-cloud-studio.md#which-path-for-a-slow-render)).
+
+**Render each pose once.** When a character with a fixed camera and lights holds still between words, many frames are
+the same picture. Name each picture by a hash of the values that pose it, skip a name that exists, and let the edit
+look frames up by name. In one talking head 2,479 frames needed 1,706 pictures. A changed line then renders only its
+new poses, and a stopped render carries on where it was.
+Anything else that changes the picture (light, camera, material) must be in the hash or the folder cleared.
+
 ## What you get
 
 ```bash
