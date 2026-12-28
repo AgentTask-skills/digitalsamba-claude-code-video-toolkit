@@ -1,4 +1,4 @@
-"""A small thing stays where it stands as a hand takes it and leaves it (headless Blender, the clay cast)."""
+"""A small thing stays where it stands as a hand takes it and leaves it (headless Blender, the clay cast and a fingered body)."""
 
 import contextlib
 import io

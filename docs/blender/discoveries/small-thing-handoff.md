@@ -35,4 +35,4 @@ from the thing it is an error.
 Limits: with the thing 7 cm in from a table's edge, the hand of a person with a big belly ran into the belly. At 10 cm it
 did not. A mug has its own path (`take_up`, `put_down`) and is not changed.
 
-`tests/python/test_blender_small_thing.py` fails on the old code and takes a few seconds.
+`tests/python/test_blender_small_thing.py` fails on the old code and takes about 35 seconds.
