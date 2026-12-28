@@ -177,9 +177,11 @@ The fields are in the skill. What building it taught:
 - **Lights close under a ceiling paint a shape on it.** The presenter's key and top lights, a metre under a 3 m
   ceiling, drew a hard bright wedge across it. The ceiling is left out of those lights (light linking, as the
   hall leaves its back wall out of the top light) and takes the lamps' fill alone.
-- **Something added to a finished room is missing from its light links.** A light with a receiver collection lights
-  only what the collection includes. Floor boards added beside a floor stayed darker than it, with a straight line
-  where they met. Give the new object every link the old one has, and the same include or exclude:
+- **Something added to a finished room is missing from its light links.** When a light's receiver
+  collection has includes, the light reaches only those objects. With only excludes it reaches everything else, so an
+  added object is lit where its neighbour is not. Floor boards added beside a floor took different light from it, with
+  a straight line where they met. Give the new object every receiver link the old one has, and the same include or
+  exclude:
 
   ```python
   def light_like(new, old):
@@ -191,8 +193,9 @@ The fields are in the skill. What building it taught:
               c.collection_objects[c.objects.find(new.name)].light_linking.link_state = state
   ```
 
-  It looks at objects linked straight into the collection, not at collections inside it. Tested in Cycles on
-  Blender 5.3 with two planes and a sun: the added plane went from black to the first one's level.
+  It looks at objects linked straight into the collection, not at collections inside it, nor at shadow links
+  (`blocker_collection`). Tested in Cycles on Blender 5.3 with two planes and a sun: the added plane went from black
+  to the first one's level.
 - **A lamp close to frosted glass burns a white patch in it.** A moonlight lamp 40 cm from the pane did. Exclude the
   pane from that lamp by light linking, and the frost keeps an even glow from the rest.
 

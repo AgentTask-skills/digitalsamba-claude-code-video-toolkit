@@ -292,9 +292,10 @@ more than 1 level of 255. A room on a rented GPU gained too
 
 **Render each pose once.** When a character with a fixed camera and lights holds still between words, many frames are
 the same picture. Name each picture by a hash of the values that pose it, skip a name that exists, and let the edit
-look frames up by name. In one talking head 2,479 frames needed 1,706 pictures. A changed line then renders only its
-new poses, and a stopped render carries on where it was.
-Anything else that changes the picture (light, camera, material) must be in the hash or the folder cleared.
+look frames up by name. Render to a temporary name and rename it when it is finished, or a stopped render can leave
+half a picture that is then skipped. In one talking head 2,479 frames needed 1,706 pictures. A changed line then
+renders only its new poses, and a stopped render carries on where it was. Anything else that changes the picture
+(light, camera, material) must be in the hash or the folder cleared.
 
 ## What you get
 
