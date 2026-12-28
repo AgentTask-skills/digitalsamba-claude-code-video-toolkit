@@ -725,33 +725,27 @@ def _meet(p, s, ob_hand, spot, at: int, frames: dict, lean, lay: str = "flat"):
     one that is kept, and more than 4 cm from the thing is an error."""
     pole = p._mirror((0.6, 1, -0.5), s)
     first, longest = dict(frames), 0.985 * 0.7122 * p.arm
-    top, spot, lifted, best = spot.z - ob_hand.get("radius", 0.0), spot.copy(), False, None
+    top, best = spot.z - ob_hand.get("radius", 0.0), None
 
     def put(to):
         for f in frames:
             frames[f] = to[f]
             p._arm_key(s, f, to[f], pole, lay)
 
-    def off():
+    def off(aim):
         bpy.context.scene.frame_set(at)
         bpy.context.view_layer.update()
-        return spot - ob_hand.matrix_world.translation
+        return aim - ob_hand.matrix_world.translation
 
-    for more in (0, 4, 8, 12) if p.posture == "stand" else (0,):
-        lean(more)
-        put(first)
+    def search(aim):
+        """The closest the thing comes to `aim`, with the wrist left there."""
+        near = None
         for _ in range(20):
-            way = off()
-            if best is None or way.length < best[0]:
-                best = way.length, more, dict(frames)
+            way = off(aim)
+            if near is None or way.length < near[0]:
+                near = way.length, dict(frames)
             if way.length < 0.001:
-                # (fingers round a thin thing reach lower than it lies: they stop at the table top, not in it)
-                skin = _hand_skin(p, "L" if s > 0 else "R")
-                sunk = top - skin[:, 2].min() if len(skin) and not lifted else 0.0
-                if sunk <= 0.001:
-                    return frames
-                spot.z, lifted, way = spot.z + sunk, True, way + Vector((0, 0, sunk))
-                best = way.length, more, dict(frames)
+                break
             # (part of the way: the hand turns as the wrist moves, and going all the way can overshoot for ever;
             # and never further from the shoulder than the arm is long, or the target runs away from the hand)
             way = 0.6 * (p.spine.matrix_world.inverted().to_3x3() @ way)
@@ -760,6 +754,24 @@ def _meet(p, s, ob_hand, spot, at: int, frames: dict, lean, lay: str = "flat"):
                 arm = wrist + way - p.SH[s]
                 to[f] = p.SH[s] + arm * min(1.0, longest / max(arm.length, 1e-6))
             put(to)
+        put(near[1])
+        off(aim)
+        return near[0]
+
+    for more in (0, 4, 8, 12) if p.posture == "stand" else (0,):
+        lean(more)
+        put(first)
+        aim = spot.copy()
+        for _ in range(4):
+            miss = search(aim)
+            # (fingers round a thin thing reach lower than it lies: they stop at the table top, not in it)
+            skin = _hand_skin(p, "L" if s > 0 else "R")
+            sunk = max(0.0, top - skin[:, 2].min()) if len(skin) else 0.0
+            if sunk <= 0.001:
+                break
+            aim.z += sunk
+        if best is None or miss + sunk < best[0]:
+            best = miss + sunk, more, dict(frames)
         if best[0] < 0.005:
             break
     miss, more, to = best
@@ -856,7 +868,7 @@ def pick_up(p, ob_hand, ob_table, f0: int, f1: int, hand: str = "right"):
     p.events.append({"frame": f1, "kind": "pick_up"})
     hand_at, pole_at, q, _ = state
     _hand_home(p, s, f1 + n(18), (hand_at, pole_at, q, "chalk"))
-    p._torso(f1 + n(4), pitch=3, yaw=0.2 * side, head=(6, 0.15 * side))
+    p._torso(f1 + n(7), pitch=3, yaw=0.2 * side, head=(6, 0.15 * side))
     p._torso(f1 + n(14))
     # (the chest's keys bend its way through f1, so the hand is put on the thing after them)
     wrist = _meet(p, s, ob_hand, spot, f1 + 1, {f1: wrist, f1 + 1: wrist}, lambda more: _lean_more(
@@ -914,7 +926,7 @@ def leave_small(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "right
     p.events.append({"frame": f1, "kind": "put_down"})
     hand_at, pole_at, q, _ = state
     _hand_home(p, s, f1 + n(18), (hand_at, pole_at, q, "relaxed"))
-    p._torso(f1 + n(4), pitch=4, yaw=0.3 * side, head=(6, 0.15 * side))
+    p._torso(f1 + n(7), pitch=4, yaw=0.3 * side, head=(6, 0.15 * side))
     p._torso(f1 + n(14))
     # (the chest's keys bend its way through f1, so the hand is put on the spot after them)
     wrist = _meet(p, s, ob_hand, spot, f1, {f1: wrist}, lambda more: _lean_more(

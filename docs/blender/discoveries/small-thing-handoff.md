@@ -18,7 +18,8 @@ What fixed it, and what did not:
   most places. Near the arm's limit it can still swing, so the target is held to the arm's length and the closest
   try is kept.
 - **Stop at the table.** Bringing a stick exactly to its place put the fingers through the table top. The hand now
-  stops when its lowest finger touches.
+  stops when its lowest finger touches. Check it on every position that is kept, not only an exact one: near the
+  arm's limit the search settled a few millimetres out, skipped the check and left a finger 4 cm in the table.
 - **Give a short beat fewer keys.** The approach from above needs about 0.6 s. In a 0.4 s beat its keys fell on
   neighbouring frames and the hand jumped up to 22 cm, which the toolkit's check fails.
 - **Do not key the hand's turn on every stop.** A turn keyed halfway home doubled how fast the hand spun.
