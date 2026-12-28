@@ -25,6 +25,7 @@ import difflib
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,7 +55,10 @@ _PHRASE_END = tuple("，。！？；：")     # a caption never runs past one of
 
 
 def norm(w: str) -> str:
-    return re.sub(r"[^\w']|_", "", w.lower())
+    """The word without case or punctuation: the letters, marks and numbers of any script, and the apostrophe.
+    The same rule as tools/captions.py. Marks count because Hindi writes its vowels with them."""
+    word = unicodedata.normalize("NFC", w.lower())
+    return "".join(c for c in word if c == "'" or unicodedata.category(c)[0] in "LMN")
 
 
 def pieces(text: str) -> list[dict]:

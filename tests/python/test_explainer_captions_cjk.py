@@ -64,6 +64,8 @@ class CjkCaptions(unittest.TestCase):
     def test_letters_outside_ascii_are_matched(self):
         self.assertEqual(gen.norm("Über,"), "über")
         self.assertNotEqual(gen.norm("你"), gen.norm("好"))
+        self.assertNotEqual(gen.norm("की"), gen.norm("का"))   # Hindi: only the vowel sign differs
+        self.assertEqual(gen.norm("U\u0308ber"), gen.norm("Über"))   # an accent written as its own character
 
 
 class SpacedText(unittest.TestCase):
