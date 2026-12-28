@@ -670,9 +670,24 @@ def put_down(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "left", l
     p.swung = {}
 
 
+def _against_fingers(p, sd, at, palm, radius):
+    """A round thing of this radius moved out along the palm until the hand's skin, as it is now, just touches it."""
+    group = {g.index for g in p.body.vertex_groups
+             if g.name.endswith("." + sd) and g.name.split(".")[0] in ("hand", "thumb", "index", "middle", "ring", "little")}
+    ev = p.body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    skin = np.array([ev.matrix_world @ ev.data.vertices[v.index].co for v in p.body.data.vertices
+                     if sum(g.weight for g in v.groups if g.group in group) > 0.5])
+    for step in range(80):
+        moved = at + palm * (0.001 * step)
+        if np.linalg.norm(skin - np.array(moved), axis=1).min() >= radius:
+            return moved
+    return at + palm * radius
+
+
 def hold_small(p, ob, f: int, hand: str = "right"):
     """From frame f a small thing (a stick of chalk) is in the hand: it lies along the index finger, the thumb
-    on it, and the hand keeps that shape through whatever else it does."""
+    on it, and the hand keeps that shape through whatever else it does. A thicker thing says how thick: its
+    `radius` property (m) keeps the finger on its skin and not in it."""
     s = _side(hand)
     sd = "L" if s > 0 else "R"
     p.keeps[s] = "chalk"
@@ -688,9 +703,62 @@ def hold_small(p, ob, f: int, hand: str = "right"):
     palm, _ = _palm_now(p, s)
     _bone_parent(ob, p, tip_bone.name)
     turn = along.to_track_quat("Z", "Y").to_matrix().to_4x4()
-    ob.matrix_world = Matrix.Translation(tip - along * 0.012 + palm * 0.011) @ turn
+    at = tip - along * 0.012 + palm * 0.011
+    if ob.get("radius"):
+        at = _against_fingers(p, sd, at, palm, ob["radius"])
+    ob.matrix_world = Matrix.Translation(at) @ turn
     key(ob, "scale", f - 1, (0, 0, 0))
     key(ob, "scale", f, (1, 1, 1))
+
+
+def _meet(p, s, ob_hand, spot, at: int, frames: dict, lean, lay: str = "flat"):
+    """Move the wrist's keys (`frames`: frame to its target in the chest's space) until the thing in the hand is at
+    `spot` on frame `at`. Aiming the knuckles at the thing left it 12 to 21 cm from where the fingers then held it.
+    Someone standing whose arm runs out leans further, `lean(degrees more)`, up to 12 more; then it is an error."""
+    pole = p._mirror((0.6, 1, -0.5), s)
+    first = dict(frames)
+    for more in (0, 4, 8, 12) if p.posture == "stand" else (0,):
+        if more:
+            lean(more)
+            frames.update(first)
+        for _ in range(20):
+            bpy.context.scene.frame_set(at)
+            bpy.context.view_layer.update()
+            off = spot - ob_hand.matrix_world.translation
+            if off.length < 0.001:
+                return frames
+            # (part of the way: the hand turns as the wrist moves, and going all the way overshot for ever)
+            off = 0.6 * (p.spine.matrix_world.inverted().to_3x3() @ off)
+            for f in frames:
+                frames[f] = frames[f] + off
+                p._arm_key(s, f, frames[f], pole, lay)
+        bpy.context.scene.frame_set(at)
+        bpy.context.view_layer.update()
+        miss = (spot - ob_hand.matrix_world.translation).length
+        if miss < 0.005:
+            return frames
+    if miss < 0.02:  # (close enough to pass on film)
+        return frames
+    raise ValueError(f"{p.id}'s fingers stop {100 * miss:.0f} cm short of the thing: stand them closer")
+
+
+def _lean_more(p, frames, pitch, yaw, head):
+    """The chest further over a table, held until the hand has done its work."""
+    for f in frames:
+        p._torso(f, pitch=pitch, yaw=yaw, head=head)
+
+
+def _clear_of_edge(p, s, f: int, home, wrist_f: int, wrist, part: float, up: float = 0.09, lay=None):
+    """The wrist on its way between the side and a table top: `part` of the way to the table and well above it, so
+    the forearm clears the edge before the hand goes down or comes in."""
+    sc = bpy.context.scene
+    sc.frame_set(wrist_f)
+    there = p.spine.matrix_world @ Vector(wrist)
+    sc.frame_set(f)
+    side = p.spine.matrix_world @ Vector(home)
+    point = side.lerp(there, part)
+    point.z = there.z + up
+    p._arm_key(s, f, p.spine.matrix_world.inverted() @ point + Vector((0.09 * s * (1 - part), 0, 0)), p._mirror((0.6, 1, -0.5), s), lay)
 
 
 def pick_up(p, ob_hand, ob_table, f0: int, f1: int, hand: str = "right"):
@@ -735,19 +803,23 @@ def pick_up(p, ob_hand, ob_table, f0: int, f1: int, hand: str = "right"):
     p.hand_shape(f0, f1 - n(3), "open", hand)
     # (up and over the table's edge on the way, and out round the hip on the way back: a hand taken straight
     # from the side to the table top goes through the table, and straight back goes through the thigh)
-    over = state[0].lerp(wrist, 0.6) + Vector((s * 0.03, -0.03, 0.1))
-    p._arm_key(s, (f0 + f1) // 2, over, pole, "flat")
     p._arm_key(s, f1, wrist, pole, "flat")
     key(ob_table, "scale", f1, tuple(ob_table.scale))
     key(ob_table, "scale", f1 + 1, (0, 0, 0))
     hold_small(p, ob_hand, f1 + 1, hand)
-    p._arm_key(s, f1 + n(3), wrist + Vector((0, 0.01, 0.02)), pole, "flat")
+    p._arm_key(s, f1 + 1, wrist, pole, "flat")
     p.events.append({"frame": f1, "kind": "pick_up"})
     hand_at, pole_at, q, _ = state
-    p._arm_key(s, f1 + n(9), hand_at.lerp(wrist, 0.45) + Vector((s * 0.07, -0.05, 0.05)), pole, None)
     _hand_home(p, s, f1 + n(18), (hand_at, pole_at, q, "chalk"))
     p._torso(f1 + n(4), pitch=3, yaw=0.2 * side, head=(6, 0.15 * side))
     p._torso(f1 + n(14))
+    # (the chest's keys bend its way through f1, so the hand is put on the thing after them)
+    wrist = _meet(p, s, ob_hand, spot, f1 + 1, {f1: wrist, f1 + 1: wrist}, lambda more: _lean_more(
+        p, (f1 - lag, f1 + 1), lean + more, 0.5 * side, (14, 0.3 * side)))[f1]
+    _clear_of_edge(p, s, (f0 + f1) // 2, hand_at, f1, wrist, 0.45)
+    _clear_of_edge(p, s, f1 - n(4), hand_at, f1, wrist, 0.92, up=0.035, lay="flat")  # (and down on it from above)
+    _clear_of_edge(p, s, f1 + n(4), hand_at, f1, wrist, 0.95, up=0.045, lay="flat")  # (straight up first)
+    _clear_of_edge(p, s, f1 + n(9), hand_at, f1, wrist, 0.25)
     p.swung = {}
 
 
@@ -788,8 +860,9 @@ def leave_small(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "right
                          f"stand them closer, or move the spot")
     wrist = p._wrist_for(s, spot + Vector((0, 0, 0.05)))
     pole = p._mirror((0.6, 1, -0.5), s)
-    p._arm_key(s, (f0 + f1) // 2, state[0].lerp(wrist, 0.6) + Vector((s * 0.03, -0.03, 0.1)), pole, "flat")
     p._arm_key(s, f1, wrist, pole, "flat")
+    if p.fingers.get(s):
+        p._fingers_key(s, f1, "chalk")  # (or they open all the way there: the next key is the relaxed hand)
     key(ob_hand, "scale", f1, (1, 1, 1))
     key(ob_hand, "scale", f1 + 1, (0, 0, 0))
     ob_table.location = spot
@@ -797,12 +870,17 @@ def leave_small(p, ob_hand, ob_table, spot, f0: int, f1: int, hand: str = "right
     key(ob_table, "scale", f1 + 1, (1, 1, 1))
     p.keeps.pop(s, None)
     p.events.append({"frame": f1, "kind": "put_down"})
-    p._arm_key(s, f1 + n(3), wrist + Vector((0, 0.01, 0.02)), pole, "flat")
     hand_at, pole_at, q, _ = state
-    p._arm_key(s, f1 + n(9), hand_at.lerp(wrist, 0.45) + Vector((s * 0.07, -0.05, 0.05)), pole, None)
     _hand_home(p, s, f1 + n(18), (hand_at, pole_at, q, "relaxed"))
     p._torso(f1 + n(4), pitch=4, yaw=0.3 * side, head=(6, 0.15 * side))
     p._torso(f1 + n(14))
+    # (the chest's keys bend its way through f1, so the hand is put on the spot after them)
+    wrist = _meet(p, s, ob_hand, spot, f1, {f1: wrist}, lambda more: _lean_more(
+        p, (f1 - lag, f1 + 1), lean + more, 0.6 * side, (14, 0.3 * side)))[f1]
+    _clear_of_edge(p, s, (f0 + f1) // 2, hand_at, f1, wrist, 0.45)
+    _clear_of_edge(p, s, f1 - n(4), hand_at, f1, wrist, 0.92, up=0.035, lay="flat")  # (and down on it from above)
+    _clear_of_edge(p, s, f1 + n(4), hand_at, f1, wrist, 0.95, up=0.045, lay="flat")  # (straight up first)
+    _clear_of_edge(p, s, f1 + n(9), hand_at, f1, wrist, 0.25)
     p.swung = {}
 
 
