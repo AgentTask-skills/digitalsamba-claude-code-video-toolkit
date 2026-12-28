@@ -44,6 +44,17 @@ class CjkCaptions(unittest.TestCase):
             self.assertNotIn(c["text"][0], "，。：！")
             self.assertFalse(any(m in c["text"][:-1] for m in "，。：！"), c["text"])
 
+    def test_no_caption_starts_with_a_closing_mark(self):
+        for text, first in (("一二三四五六,七八九", "一二三四五六,"), ("一二三四五六%七八", "一二三四五六%"),
+                            ("一二三四五六,AI七八", "一二三四五六,"), ("東京タワーデータを見ちゃった", "東京タワーデータ")):
+            out = [c["text"] for c in captions(text, heard(*text))]
+            self.assertEqual(out[0], first)
+            self.assertEqual("".join(out), text)
+
+    def test_a_caption_ends_after_the_quote_that_closes_a_sentence(self):
+        out = [c["text"] for c in captions("他说：“你好。”然后走了。", heard(*"他说你好然后走了"))]
+        self.assertEqual(out, ["他说：", "“你好。”", "然后走了。"])
+
     def test_one_character_before_a_pause_joins_the_caption_before_it(self):
         self.assertEqual([c["text"] for c in captions("一二三四五六七。", heard(*"一二三四五六七"))], ["一二三四五六七。"])
 

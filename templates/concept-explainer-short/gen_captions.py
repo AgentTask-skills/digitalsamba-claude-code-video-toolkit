@@ -49,9 +49,13 @@ def pick_model(requested: str | None) -> str:
 _CJK = r"\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef"   # the same characters as build.py
 _PIECE = re.compile(f"[{_CJK}]|[^{_CJK}]+")   # one CJK character, or a run of anything else (a Latin word, 100%)
 _WIDE = re.compile(f"[{_CJK}]")
-_CLOSING = "，。、！？；：）」』》】”’…"   # stay with the character before them
+_CLOSING = "，。、！？；：）」』》】〉〕”’…ー,.;:!?)%"   # stay with the character before them, as in build.py
 _OPENING = "（「『《【“‘"               # and these with the one after
 _PHRASE_END = tuple("，。！？；：")     # a caption never runs past one of these
+
+
+def ends_phrase(w: str) -> bool:
+    return w.rstrip("”’」』）》】〉〕").endswith(_PHRASE_END)
 
 
 def norm(w: str) -> str:
@@ -68,6 +72,9 @@ def pieces(text: str) -> list[dict]:
     for word in text.split():
         glued: list[str] = []
         for p in _PIECE.findall(word):
+            while glued and len(p) > 1 and p[0] in _CLOSING:   # a mark, then a Latin word: 六,AI
+                glued[-1] += p[0]
+                p = p[1:]
             if glued and (p[0] in _CLOSING or glued[-1][-1] in _OPENING):
                 glued[-1] += p
             else:
@@ -135,9 +142,9 @@ def chunk(words: list[dict], max_words: int, max_chars: int) -> list[dict]:
         text = join(cur + [w])
         count = sum(0.5 if _WIDE.search(c["w"]) else 1 for c in cur + [w])
         # one character over is better than a caption of a single character before a pause
-        limit = max_words + 0.5 if w["w"].endswith(_PHRASE_END) else max_words
+        limit = max_words + 0.5 if ends_phrase(w["w"]) else max_words
         if cur and (count > limit or len(text) + len(_WIDE.findall(text)) > max_chars
-                    or cur[-1]["w"].endswith(_PHRASE_END)):
+                    or ends_phrase(cur[-1]["w"])):
             flush()
         cur.append(w)
     if cur:
