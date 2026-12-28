@@ -15,7 +15,7 @@ import kit
 from character import ClayPerson
 from mathutils import Vector
 
-for radius in (0.0, 0.028):
+for radius, frames in ((0.0, 24), (0.028, 24), (0.028, 10), (0.028, 3)):
     for verb in ("pick_up", "leave_small"):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         kit.setup_render(24, (64, 64), engine="eevee", samples=1, exposure=0.0)
@@ -31,15 +31,23 @@ for radius in (0.0, 0.028):
         stood.location = spot
         if verb == "pick_up":
             held.scale = (0, 0, 0)
-            acting.pick_up(p, held, stood, 12, 36)
-            at = 37
+            acting.pick_up(p, held, stood, 12, 12 + frames)
+            at = 13 + frames
         else:
             acting.hold_small(p, held, 1)
-            acting.leave_small(p, held, stood, spot, 12, 36)
-            at = 36
+            acting.leave_small(p, held, stood, spot, 12, 12 + frames)
+            at = 12 + frames
         bpy.context.scene.frame_set(at)
         bpy.context.view_layer.update()
-        print("JUMP", verb, radius, round(1000 * (held.matrix_world.translation - spot).length, 1), flush=True)
+        jump = 1000 * (held.matrix_world.translation - spot).length
+        skin = acting._hand_skin(p, "R")
+        sunk = 1000 * (spot.z - radius - skin[:, 2].min())
+        way = []
+        for f in range(6, 14 + frames):
+            bpy.context.scene.frame_set(f)
+            way.append(p.hand_t[-1].matrix_world.translation.copy())
+        step = [100 * (b - a).length for a, b in zip(way, way[1:])]
+        print("JUMP", verb, radius, frames, round(jump, 1), round(sunk, 1), round(max(step), 1), round(max(step[:6]), 1), flush=True)
 """
 
 
@@ -50,9 +58,18 @@ class SmallThingTest(unittest.TestCase):
                               cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=240)
         self.assertEqual(done.returncode, 0, done.stdout[-2000:] + done.stderr[-2000:])
         jumps = [line.split() for line in done.stdout.splitlines() if line.startswith("JUMP")]
-        self.assertEqual(len(jumps), 4, done.stdout[-2000:])
-        for _, verb, radius, mm in jumps:
-            self.assertLess(float(mm), 5.0, f"{verb}, radius {radius} m: it jumps {mm} mm")
+        self.assertEqual(len(jumps), 8, done.stdout[-2000:])
+        for _, verb, *numbers in jumps:
+            radius, frames, jump, sunk, step, early = map(float, numbers)
+            with self.subTest(verb=verb, radius=radius, frames=frames):
+                # (the hand stops at the table top, so what it holds comes up to meet it: a thin thing, and a ball in
+                # the clay cast's mitten, which has no fingers to curl. It was 184 to 198 mm)
+                close = radius and verb == "pick_up"
+                self.assertLess(jump, 5.0 if close else 60.0, "it jumps (mm)")
+                self.assertLess(sunk, 5.0, "a finger is in the table (mm)")
+                self.assertLess(early, 1.0, "the hand sets off before its beat (cm a frame)")
+                if frames >= 10:
+                    self.assertLess(step, 13.0, "the hand snaps (cm a frame)")
 
 
 if __name__ == "__main__":
