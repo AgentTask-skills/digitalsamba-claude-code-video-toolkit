@@ -25,6 +25,7 @@ import difflib
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -45,8 +46,51 @@ def pick_model(requested: str | None) -> str:
     return "turbo" if torch.cuda.is_available() else "base"
 
 
+_CJK = r"\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef"   # the same characters as build.py
+_PIECE = re.compile(f"[{_CJK}]|[^{_CJK}]+")   # one CJK character, or a run of anything else (a Latin word, 100%)
+_WIDE = re.compile(f"[{_CJK}]")
+_CLOSING = "，。、！？；：）」』》】〉〕”’…ー,.;:!?)%"   # stay with the character before them, as in build.py
+_OPENING = "（「『《【“‘"               # and these with the one after
+_PHRASE_END = tuple("，。！？；：")     # a caption never runs past one of these
+
+
+def ends_phrase(w: str) -> bool:
+    return w.rstrip("”’」』）》】〉〕").endswith(_PHRASE_END)
+
+
 def norm(w: str) -> str:
-    return re.sub(r"[^a-z0-9']", "", w.lower())
+    """The word without case or punctuation: the letters, marks and numbers of any script, and the apostrophe.
+    The same rule as tools/captions.py. Marks count because Hindi writes its vowels with them."""
+    word = unicodedata.normalize("NFC", w.lower())
+    return "".join(c for c in word if c == "'" or unicodedata.category(c)[0] in "LMN")
+
+
+def pieces(text: str) -> list[dict]:
+    """Script text as the units to time: words, or single characters where Chinese and Japanese put no spaces.
+    `spaced` says whether a space comes before the unit."""
+    out: list[dict] = []
+    for word in text.split():
+        glued: list[str] = []
+        for p in _PIECE.findall(word):
+            while glued and len(p) > 1 and p[0] in _CLOSING:   # a mark, then a Latin word: 六,AI
+                glued[-1] += p[0]
+                p = p[1:]
+            if glued and (p[0] in _CLOSING or glued[-1][-1] in _OPENING):
+                glued[-1] += p
+            else:
+                glued.append(p)
+        out += [{"w": p, "spaced": i == 0} for i, p in enumerate(glued)]
+    return out
+
+
+def split_heard(heard: list[dict]) -> list[dict]:
+    """Whisper may return several CJK characters as one word; share its time between them, to match the script."""
+    out = []
+    for h in heard:
+        parts = [p["w"] for p in pieces(h["w"])] or [h["w"]]
+        step = (h["e"] - h["s"]) / len(parts)
+        out += [{"w": p, "s": h["s"] + step * i, "e": h["s"] + step * (i + 1)} for i, p in enumerate(parts)]
+    return out
 
 
 def align(script_words: list[str], heard: list[dict]) -> list[dict]:
@@ -82,18 +126,29 @@ def align(script_words: list[str], heard: list[dict]) -> list[dict]:
             for idx, w in enumerate(script_words)]
 
 
+def join(words: list[dict]) -> str:
+    return "".join((" " if i and w.get("spaced", True) else "") + w["w"] for i, w in enumerate(words))
+
+
 def chunk(words: list[dict], max_words: int, max_chars: int) -> list[dict]:
+    """Group timed words into captions. Two CJK characters count as one word, and each is two characters wide."""
     chunks, cur = [], []
+
+    def flush() -> None:
+        chunks.append({"text": join(cur), "start": cur[0]["s"], "end": cur[-1]["e"]})
+        cur.clear()
+
     for w in words:
-        cand = " ".join([c["w"] for c in cur] + [w["w"]])
-        if cur and (len(cur) >= max_words or len(cand) > max_chars):
-            chunks.append({"text": " ".join(c["w"] for c in cur),
-                           "start": cur[0]["s"], "end": cur[-1]["e"]})
-            cur = []
+        text = join(cur + [w])
+        count = sum(0.5 if _WIDE.search(c["w"]) else 1 for c in cur + [w])
+        # one character over is better than a caption of a single character before a pause
+        limit = max_words + 0.5 if ends_phrase(w["w"]) else max_words
+        if cur and (count > limit or len(text) + len(_WIDE.findall(text)) > max_chars
+                    or ends_phrase(cur[-1]["w"])):
+            flush()
         cur.append(w)
     if cur:
-        chunks.append({"text": " ".join(c["w"] for c in cur),
-                       "start": cur[0]["s"], "end": cur[-1]["e"]})
+        flush()
     # stretch each chunk to meet the next so captions never flicker off
     for i in range(len(chunks) - 1):
         chunks[i]["end"] = max(chunks[i]["end"], chunks[i + 1]["start"])
@@ -121,7 +176,8 @@ def main() -> None:
         r = model.transcribe(str(mp3), word_timestamps=True, language=language)
         heard = [{"w": w["word"].strip(), "s": w["start"], "e": w["end"]}
                  for seg in r["segments"] for w in seg["words"]]
-        words = align(s["text"].split(), heard)
+        script = pieces(s["text"])
+        words = [{**p, **t} for p, t in zip(script, align([p["w"] for p in script], split_heard(heard)))]
         chunks = chunk(words, cap.get("maxWords", 3), cap.get("maxChars", 22))
         out = out_dir / f"words_{s['id']}.json"
         out.write_text(json.dumps(chunks, indent=1))
