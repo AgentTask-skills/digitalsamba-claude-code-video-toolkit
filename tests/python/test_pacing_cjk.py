@@ -19,6 +19,11 @@ class CjkPacing(unittest.TestCase):
         self.assertEqual(count_words("这条片子是AI写代码做的，用了 3 天半。"), 7 + 2)   # 14 characters, AI, 3
         self.assertEqual(count_words("用AI，GPT，和代码"), 2 + 2)   # 4 characters, AI, GPT
 
+    def test_quotes_dashes_and_ascii_punctuation_are_not_words(self):
+        self.assertEqual(count_words("“你好”，他说。"), 2)
+        self.assertEqual(count_words("你好——他说…"), 2)
+        self.assertEqual(count_words("这条片子是写代码做的,每一帧都由程序算出来."), 10)
+
     def test_markers_are_still_ignored(self):
         self.assertEqual(count_words("[tone: calm]\n" + ZH + "[pause 1.0s]"), 10)
 

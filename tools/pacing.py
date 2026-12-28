@@ -74,6 +74,7 @@ def count_words(text: str) -> int:
     if not chars:
         return len(spoken.split())
     rest = _CJK_MARK.sub(" ", _CJK_CHAR.sub(" ", spoken)).split()   # the Latin words and numbers between
+    rest = [t for t in rest if any(c.isalnum() for c in t)]   # a quote or a comma by itself is not a word
     return len(rest) + max(1, round(chars / CJK_CHARS_PER_WORD))
 
 
