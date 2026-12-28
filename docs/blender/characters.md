@@ -38,6 +38,7 @@ leaning into it; `"heading"` is the way they are going as they arrive.
 Read `steps_s` for each of the `walks` in `checks.json`: 1.4 to 2 steps a second is a stroll, near 3 is a scurry. Give
 it more time or a longer `stride`. The verb keeps the knees soft, so for a walk that has to pass for a real person's
 use a recording: [a recorded walk](discoveries/recorded-walk.md) has the method and `lib/blender/recorded_walk.py`.
+Before using a free clip, [check how it stands](discoveries/clip-stance.md): many game clips crouch with the feet wide.
 The clay cast gets its leg controls only when a spec uses one of these, so a desk-only spec renders exactly as it
 did before they existed.
 
