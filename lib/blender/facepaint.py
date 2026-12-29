@@ -280,14 +280,17 @@ def measure_eye(P, step=STEP, iris=None, *, moving_iris=False, whole_iris=False)
     outline, lone = None, False
     if not given and r > 0:
         # White on only one side can hide the opposite lid. A compact, isolated iris
-        # gives another boundary. Never extend the opening along an attached lash.
-        # (round by its own width and height: held to the circle read from its rim, which can sit a millimetre
-        # low, a whole round iris was turned away and the shut lid left a dark mark beside it)
+        # gives another boundary. Never extend the opening along a lash wider than the iris.
+        # (it fits the circle read from its rim, or it is round by its own width and height: that circle can sit
+        # a millimetre low, and a whole round iris was turned away)
         iz, ix = np.where(part)
         wide, tall = ix.max() - ix.min() + 1, iz.max() - iz.min() + 1
         apart = math.hypot((ix.min() + ix.max()) / 2 - cx, (iz.min() + iz.max()) / 2 - cz)
-        if max(wide, tall) < 1.18 * min(wide, tall) and 1.6 * r < wide < 2.4 * r and apart < 0.3 * r \
-                and part.sum() > 0.7 * wide * tall:
+        reach = np.array([cx - ix.min(), ix.max() - cx, cz - iz.min(), iz.max() - cz]) / r
+        fits = np.all((reach > 0.76) & (reach < 1.23)) and np.count_nonzero(part & disc) > 0.72 * disc.sum()
+        round_ = (max(wide, tall) < 1.18 * min(wide, tall) and 1.6 * r < wide < 2.4 * r and apart < 0.3 * r
+                  and part.sum() > 0.7 * wide * tall)
+        if fits or round_:
             lone = True
             if moving_iris or whole_iris:
                 outline = _dilate(part, max(2, int(round(0.10 * r))))

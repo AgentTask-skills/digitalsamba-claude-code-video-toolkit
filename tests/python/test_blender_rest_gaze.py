@@ -75,14 +75,31 @@ class PaintedOpeningTests(unittest.TestCase):
         self.assertGreater(cleaned["plates"]["fill"][mask].min(), 0.85)
         np.testing.assert_array_equal(default["iris"], cleaned["iris"])
 
-    def test_lone_iris_taller_than_the_circle_read_from_its_rim(self):
-        z, x = np.mgrid[:96, :160]
-        image, _ = painted_eye()
-        mask = np.hypot((x - 103) / 18, (z - 49) / 20.5) <= 1
+    def almond(self, white_x, iris_z, wide, tall, cut=None):
+        """White off to one side of an iris, in mm from the middle of the patch: the picture and the iris."""
+        step = 0.2
+        z, x = np.mgrid[:200, :300]
+        x, z = (x - 150) * step, (z - 100) * step
+        image = np.full((200, 300, 3), (0.72, 0.52, 0.42))
+        image[np.abs(z) <= 4.2 * (1 - ((x - white_x) / 16) ** 2)] = 0.92
+        mask = np.hypot(x / wide, (z - iris_z) / tall) <= 1
+        if cut:
+            mask &= np.abs(z - iris_z) <= cut
         image[mask] = 0.08
-        for moving in (False, True):
-            seen = facepaint.measure_eye(image, step=0.0004, moving_iris=moving)
-            self.assertGreater(seen["plates"]["data"][mask, 0].min(), 0.9)
+        return image, mask
+
+    def assert_whole(self, image, mask, modes):
+        for moving in modes:
+            seen = facepaint.measure_eye(image, step=0.0002, moving_iris=moving)
+            self.assertGreater(seen["plates"]["data"][mask, 0].min(), 0.9, f"moving_iris={moving}")
+
+    def test_iris_taller_than_the_circle_read_from_its_rim(self):
+        self.assert_whole(*self.almond(8.5, 1.9, 6.8, 7.7), (False, True))
+
+    def test_iris_cut_flat_by_both_lids_or_oval_is_still_whole(self):
+        for shape in ((7, 7, 0.85 * 7), (7, 7, 0.80 * 7), (6, 7.5)):
+            with self.subTest(shape=shape):
+                self.assert_whole(*self.almond(7, 0, *shape), (False, True))
 
     def test_shut_lids_follow_the_new_swatch_after_recentering(self):
         image, _ = painted_eye()
