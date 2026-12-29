@@ -29,6 +29,14 @@
       "created": "2026-11-04",
       "updated": "2026-11-04"
     },
+    "video-story": {
+      "path": ".claude/skills/video-story/",
+      "description": "Story, script and storyboard before anything is animated: a brief, a spine, a script and a board, each with a test, fourteen rules (a gate each for what drives the story, loss, what must land and facts), a short route for a simple video of about a minute, story_check.py (timing, sources, order, sign-off tied to one exact cut) and review_page.py (one offline page where a person watches the rough cut and tells it back)",
+      "status": "beta",
+      "note": "Opt in: nothing calls it unless the person asks. Software tests only so far. A supervised pilot on a real video, with three people new to it, comes before /video offers it",
+      "created": "2026-12-29",
+      "updated": "2026-12-29"
+    },
     "elevenlabs": {
       "path": ".claude/skills/elevenlabs/",
       "description": "ElevenLabs audio - TTS, voice cloning, music, SFX",
