@@ -15,6 +15,7 @@ Claude Code has deep knowledge in:
 | **ffmpeg** | Media processing: format conversion, compression, resizing |
 | **playwright-recording** | Browser automation: record demos as video |
 | **video-design** | Visual design for video: colour by act, one data accent, type steps, a contact-sheet critique; takes direction from any design skill ([design sources](../README.md#design-sources)) |
+| **video-story** *(beta, opt in)* | Story before pictures: a brief, a spine, a script and a storyboard, each with a test it has to pass; `story_check.py` finds lines that don't fit their shots and facts with no source, and `review_page.py` makes one web page where a person watches the rough cut and says what happened |
 | **qwen-edit** | AI image editing: prompting patterns and best practices |
 | **ideogram4** | AI image generation with legible text in the image: title cards, thumbnails, exact brand colors |
 | **acestep** | AI music generation: prompts, lyrics, scene presets, video integration |
