@@ -184,13 +184,14 @@ def _iris_circle(P, L, S, skin, dark, white, cz0, cx0, r_in):
     return float(m[0] + uc), float(m[1] + vc), float(r)
 
 
-def measure_eye(P, step=STEP, iris=None, *, moving_iris=False):
+def measure_eye(P, step=STEP, iris=None, *, moving_iris=False, whole_iris=False):
     """A painted eye, from a patch of the face round it (rows go up, columns to the character's left).
     Returns None when there is no white beside something dark (no painted eye to keep), else a dict:
     numbers in metres from the patch's corner, and the arrays the plates are made from.
     `iris` is (x, z, radius) in metres from the patch's corner, for an iris that cannot be found: a pale grey
     or green one is as light and as grey as the white, so the pupil is read as the iris, or a heavy lash line
-    is (it is then the thickest dark shape beside white), and the lid's edge is cut round the wrong thing."""
+    is (it is then the thickest dark shape beside white), and the lid's edge is cut round the wrong thing.
+    `whole_iris` opens the eye over all of a round iris the lid lines would cut (asked for from inside)."""
     h, w = P.shape[:2]
     L, S = _luma(P), _sat(P)
     skin = _skin(P)
@@ -276,16 +277,25 @@ def measure_eye(P, step=STEP, iris=None, *, moving_iris=False):
         return None
     cols = np.where(seen.any(axis=0))[0]
     x0, x1 = int(min(cols.min(), cx - r)), int(max(cols.max(), cx + r))
-    outline = None
-    if moving_iris and not given and r > 0:
+    outline, lone = None, False
+    if not given and r > 0:
         # White on only one side can hide the opposite lid. A compact, isolated iris
-        # gives another boundary. Never extend the opening along an attached lash.
+        # gives another boundary. Never extend the opening along a lash clearly wider than the iris.
+        # (it fits the circle read from its rim, or it is round by its own width and height: that circle can sit
+        # a millimetre low, and a whole round iris was turned away)
         iz, ix = np.where(part)
+        wide, tall = ix.max() - ix.min() + 1, iz.max() - iz.min() + 1
+        apart = math.hypot((ix.min() + ix.max()) / 2 - cx, (iz.min() + iz.max()) / 2 - cz)
         reach = np.array([cx - ix.min(), ix.max() - cx, cz - iz.min(), iz.max() - cz]) / r
-        if np.all((reach > 0.76) & (reach < 1.23)) and np.count_nonzero(part & disc) > 0.72 * disc.sum():
-            outline = _dilate(part, max(2, int(round(0.10 * r))))
-            across = np.flatnonzero(outline.any(axis=0))
-            x0, x1 = min(x0, int(across[0])), max(x1, int(across[-1]))
+        fits = np.all((reach > 0.76) & (reach < 1.23)) and np.count_nonzero(part & disc) > 0.72 * disc.sum()
+        round_ = (max(wide, tall) < 1.18 * min(wide, tall) and 1.6 * r < wide < 2.4 * r and apart < 0.3 * r
+                  and part.sum() > 0.7 * wide * tall)
+        if fits or round_:
+            lone = True
+            if moving_iris or whole_iris:
+                outline = _dilate(part, max(2, int(round(0.10 * r))))
+                across = np.flatnonzero(outline.any(axis=0))
+                x0, x1 = min(x0, int(across[0])), max(x1, int(across[-1]))
     xs = np.arange(x0, x1 + 1)
     top = np.full(len(xs), np.nan)
     bot = np.full(len(xs), np.nan)
@@ -341,6 +351,9 @@ def measure_eye(P, step=STEP, iris=None, *, moving_iris=False):
     tall[x0:x1 + 1] = np.maximum(tops[x0:x1 + 1] - bots[x0:x1 + 1], 0.25 * span)
     hh[:] = (tops[None, :] - zz) / tall[None, :]
     opening[:, x0:x1 + 1] = (zz[:, x0:x1 + 1] >= bots[None, x0:x1 + 1]) & (zz[:, x0:x1 + 1] <= tops[None, x0:x1 + 1])
+    if lone and outline is None and (part & ~opening).sum() > 0.06 * part.sum():
+        # (the lines cut a lone round iris: what they leave out would stay dark when the lid shuts)
+        return measure_eye(P, step, iris, whole_iris=True)
     # the lash line: what is dark just above the opening
     lash_rows = []
     for x in xs[len(xs) // 5: -len(xs) // 5 or None]:
