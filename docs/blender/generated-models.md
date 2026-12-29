@@ -306,10 +306,10 @@ fitting the result gives a character that stands, blinks and holds a pose. What 
   when the fit moved the iris to mend a stare. It also turned away one eye of the same face at another size, because it
   held the iris to a circle read a little low. It may now pass by its own width and height instead, and when the lines
   leave out more than 6% of it the eye is measured again round the whole of it. On sixteen painted faces only the
-  faulty one's eyes changed. Three limits: an iris joined to a lash
-  line wider than itself keeps the old lines, a short lash joined to it is taken in with it, and an iris given by
-  hand in `"iris"` is not measured again. Each eye is judged alone, so look at the pair for lids of unequal height.
-  The plates are made in the fit, so fit the character again to get this.
+  faulty one's eyes changed. Three limits: an iris joined to a lash line clearly wider than it (about a quarter or
+  more) keeps the old lines, a shorter lash joined to it is taken in with it, and an iris given by hand in `"iris"` is
+  not measured again. Each eye is judged alone, so look at the pair for lids of unequal height. The plates are made in
+  the fit, so fit the character again to get this.
 - **Two faces that differ by how wide the eyes are come out alike on a kept painted face**, which cannot widen
   them. `hopeful` and `worried` both used the worried brow, and the skin over the eyes moved 0.0 mm between
   them. A kept face now reads `FACES_PAINT` (`lib/blender/character.py`): hope lifts the whole brow (`"hope"`

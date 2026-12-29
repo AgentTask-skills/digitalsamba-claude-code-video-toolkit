@@ -280,7 +280,7 @@ def measure_eye(P, step=STEP, iris=None, *, moving_iris=False, whole_iris=False)
     outline, lone = None, False
     if not given and r > 0:
         # White on only one side can hide the opposite lid. A compact, isolated iris
-        # gives another boundary. Never extend the opening along a lash wider than the iris.
+        # gives another boundary. Never extend the opening along a lash clearly wider than the iris.
         # (it fits the circle read from its rim, or it is round by its own width and height: that circle can sit
         # a millimetre low, and a whole round iris was turned away)
         iz, ix = np.where(part)
