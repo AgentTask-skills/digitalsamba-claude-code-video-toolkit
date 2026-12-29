@@ -69,10 +69,20 @@ class PaintedOpeningTests(unittest.TestCase):
         image, mask = painted_eye()
         default = facepaint.measure_eye(image, step=0.0004)
         cleaned = facepaint.measure_eye(image, step=0.0004, moving_iris=True)
-        self.assertLess(default["plates"]["data"][mask, 0].mean(), 0.85)
+        # (asked for or not, the lid has to cover the whole of an iris with white on one side only)
+        self.assertGreater(default["plates"]["data"][mask, 0].min(), 0.95)
         self.assertGreater(cleaned["plates"]["data"][mask, 0].min(), 0.95)
         self.assertGreater(cleaned["plates"]["fill"][mask].min(), 0.85)
         np.testing.assert_array_equal(default["iris"], cleaned["iris"])
+
+    def test_lone_iris_taller_than_the_circle_read_from_its_rim(self):
+        z, x = np.mgrid[:96, :160]
+        image, _ = painted_eye()
+        mask = np.hypot((x - 103) / 18, (z - 49) / 20.5) <= 1
+        image[mask] = 0.08
+        for moving in (False, True):
+            seen = facepaint.measure_eye(image, step=0.0004, moving_iris=moving)
+            self.assertGreater(seen["plates"]["data"][mask, 0].min(), 0.9)
 
     def test_shut_lids_follow_the_new_swatch_after_recentering(self):
         image, _ = painted_eye()
