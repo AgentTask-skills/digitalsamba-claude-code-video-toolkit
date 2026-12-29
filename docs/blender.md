@@ -122,6 +122,7 @@ the scene, and no shot spec setting covers it yet. The page says so.
 | A stool that fits the seated pose and lets the legs past | [Seat clearance](blender/discoveries/seat-clearance.md) |
 | A walk that has to pass for a real person's, from motion capture | [A recorded walk](blender/discoveries/recorded-walk.md) |
 | Whether a free movement clip stands like a person | [How a clip stands](blender/discoveries/clip-stance.md) |
+| Why a take that passes its checks looks stiff, and how calm and lively can be told apart | [Stiff takes](blender/discoveries/stiff-takes.md) |
 | Why a small thing jumped as a hand took it | [A small thing changes hands](blender/discoveries/small-thing-handoff.md) |
 | Lips that close on the right consonants | [Speech cues](blender/discoveries/speech-cues.md) |
 
