@@ -80,7 +80,8 @@ class MeasureToldFaceTests(unittest.TestCase):
         lips = self.measure(self.face())["lips"]
         self.assertAlmostEqual(lips["width"], 0.046)
         self.assertTrue({"upper", "lower", "colour", "corners_up", "centre", "line"} <= set(lips))
-        self.assertIsNotNone(self.measure({**self.face(), "moustache": True})["lips"])
+        with mock.patch.object(facepaint, "measure_lips", side_effect=AssertionError("read under a moustache")):
+            self.assertAlmostEqual(self.measure({**self.face(), "moustache": True})["lips"]["width"], 0.046)
 
     def test_centring_the_gaze_keeps_the_told_lids(self):
         face = self.face(inward=0.003)
@@ -95,6 +96,7 @@ class MeasureToldFaceTests(unittest.TestCase):
         turned = [{**e, "upper": e["lower"], "lower": e["upper"]} for e in lids]
         for change, words in (({"lids": lids[:1]}, "both eyes"), ({"lids": lids[::-1]}, "may be swapped"),
                               ({"lids": turned}, "they are swapped"), ({"lip_line": [[0, 1.4]]}, "three or more"),
+                              ({"lip_line": [[0, 1.4], [0.01], [0.02, 1.4]]}, "three or more"), ({"lids": [None, lids[1]]}, "need iris"),
                               ({"lids": [{k: v for k, v in e.items() if k != "iris"} for e in lids]}, "need iris")):
             with self.assertRaisesRegex(ValueError, words):
                 self.measure({**face, **change})
@@ -221,6 +223,27 @@ assert all(abs(d.uv[0] - .7) < 1e-4 for d in uv), "a new face has no paint"
 skirt = model(legs | shoes | sliver, .01, side)
 part_legs(skirt, .5)
 assert open_edges(skirt) > 0 and count(skirt, is_sliver) > 0
+""")
+
+    def test_an_open_trouser_hem_stays_open(self):
+        self.probe(self.BLOCKS + """
+cells = {(i, j, k) for k in range(20) for i in range(-4, 4) for j in range(-2, 2) if i not in (-1, 0) or k < 3}
+ob = model(cells, .04, leg)
+bm = bmesh.new(); bm.from_mesh(ob.data)
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < .001 for v in f.verts)], context="FACES_ONLY")
+bm.to_mesh(ob.data); bm.free()
+assert part_legs(ob) > 0
+assert not [p for p in ob.data.polygons if all(ob.data.vertices[i].co.z < .001 for i in p.vertices)], "the hem was capped"
+""")
+
+    def test_a_strip_goes_by_its_whole_length(self):
+        self.probe(self.BLOCKS + """
+# 9 cm of strip on an 80 cm body (limit 5.6): reached from its middle it is 4.5 cm either way, and it still stays
+legs = {(i, j, k) for k in range(10, 90) for i in (-8, -7, 6, 7) for j in (0, 1)}
+strip = {(i, j, 5) for i in (-1, 0) for j in range(-4, 5)}
+ob = model(legs | strip, .01, lambda co: "shin.L" if co.x > 0 else "shin.R")
+part_legs(ob)
+assert any(v.co.z < .095 for v in ob.data.vertices)
 """)
 
     def test_one_bad_hand_is_skipped_and_two_are_refused(self):

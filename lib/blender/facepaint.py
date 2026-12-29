@@ -521,7 +521,10 @@ def measure_lips(P, step=STEP):
 
 
 def _line(points, name):
-    p = np.asarray(points, dtype=float) if np.size(points) else np.empty((0, 2))
+    try:
+        p = np.asarray(points, dtype=float)
+    except (TypeError, ValueError):  # (points of uneven length, or a null)
+        p = np.empty(0)
     if p.ndim != 2 or p.shape[1] != 2 or len(p) < 3 or not np.isfinite(p).all() or np.ptp(p[:, 0]) <= 0:
         raise ValueError(f"{name} must be three or more [x, z] points across the face")
     return p
@@ -536,7 +539,7 @@ def check_told(face: dict) -> None:
     if len(face["lids"]) != 2:
         raise ValueError("lids must hold both eyes, the character's right first")
     for lid, (x, _), which in zip(face["lids"], face["eyes"], ("right", "left")):
-        missing = {"upper", "lower", "iris"} - set(lid)
+        missing = {"upper", "lower", "iris"} - set(lid or ())
         if missing:
             raise ValueError(f"the {which} eye's lids need {', '.join(sorted(missing))}")
         up, low = _line(lid["upper"], f"the {which} eye's upper lid"), _line(lid["lower"], f"the {which} eye's lower lid")
@@ -704,7 +707,7 @@ def measure(ob, face: dict, centre_x: float = 0.0, step=STEP):
         mw = face["mouth_width"]
         mx, mz = face["mouth"]
         P, _ = sample_front(ob, mx - centre_x - 0.75 * mw, mx - centre_x + 0.75 * mw, mz - 0.3 * mw, mz + 0.3 * mw, step)
-        seen["lips"] = measure_lips(P, step)
+        seen["lips"] = None if face.get("moustache") else measure_lips(P, step)  # (it would read the hair's colour)
         if face.get("lip_line"):
             told = lips_from_line([(x - mx, z - mz) for x, z in face["lip_line"]])
             # (lips the paint does not show: heights in the usual share of the width, and the skin a little redder)

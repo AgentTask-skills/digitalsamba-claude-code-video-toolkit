@@ -1155,13 +1155,14 @@ def own_leg(body, below: float) -> int:
     return n
 
 
-SCRAP = 0.04  # a loose piece on the cut no longer than this share of the body's height is a sliver, not a shoe
+SCRAP = 0.07  # a loose piece on the cut no longer than this share of the body's height is a sliver (one was 0.042; a shoe is 0.15)
 
 
-def tidy_cut(bm, rim, mark):
+def tidy_cut(bm, rim, mark, was_open):
     """After the legs are cut apart: slivers left loose on the cut go, and a hole that lies in one leg is closed, or
     the inside of the far cuff shows through it. `mark` is 1 on the left leg's vertices and 2 on the right's. A hole
-    that runs down one leg and up the other (legs joined at the thigh too) stays open: closed, it joins them again."""
+    that runs down one leg and up the other (legs joined at the thigh too) stays open: closed, it joins them again. So does one
+    that takes in an edge the model had open already (`was_open`): that is a trouser's own hem, or a hole of its own."""
     zs = [v.co.z for v in bm.verts]
     longest = SCRAP * (max(zs) - min(zs)) if zs else 0.0
     seen, scraps = set(), []
@@ -1169,13 +1170,16 @@ def tidy_cut(bm, rim, mark):
         if v in seen:
             continue
         island, todo, small = {v}, [v], True
+        low, high = v.co.copy(), v.co.copy()
         while todo and small:
             for e in todo.pop().link_edges:
                 for o in e.verts:
                     if o not in island:
                         island.add(o)
                         todo.append(o)
-                        small = small and (o.co - v.co).length <= longest
+                        low = Vector(map(min, low, o.co))
+                        high = Vector(map(max, high, o.co))
+            small = max(high - low) <= longest
         seen |= island
         if small:
             scraps += island
@@ -1194,7 +1198,7 @@ def tidy_cut(bm, rim, mark):
                         hole.add(e)
                         grow.append(e)
         on = {v for e in hole for v in e.verts}
-        if on & near and len({v[mark] for v in on}) == 1 and next(iter(on))[mark]:
+        if on & near and not any(e[was_open] for e in hole) and len({v[mark] for v in on}) == 1 and next(iter(on))[mark]:
             holes += hole
     made = bmesh.ops.holes_fill(bm, edges=holes, sides=0)["faces"] if holes else []
     uv = bm.loops.layers.uv.active
@@ -1234,11 +1238,15 @@ def part_legs(body, above: float | None = None) -> int:
         mark = bm.verts.layers.int.new("leg")
         for v in bm.verts:
             v[mark] = {"L": 1, "R": 2}.get(side.get(v.index), 0)
+        was_open = bm.edges.layers.int.new("open")
+        for e in bm.edges:
+            e[was_open] = int(e.is_boundary)
         rim = {v for f in cut for v in f.verts}
         bmesh.ops.delete(bm, geom=cut, context="FACES")  # (and the edges and vertices left loose)
         if above is None:
-            tidy_cut(bm, [v for v in rim if v.is_valid], mark)
+            tidy_cut(bm, [v for v in rim if v.is_valid], mark, was_open)
         bm.verts.layers.int.remove(mark)
+        bm.edges.layers.int.remove(was_open)
         bm.to_mesh(body.data)
     bm.free()
     return len(cut)
