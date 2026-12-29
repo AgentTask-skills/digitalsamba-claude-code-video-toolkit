@@ -39,6 +39,7 @@ Read `steps_s` for each of the `walks` in `checks.json`: 1.4 to 2 steps a second
 it more time or a longer `stride`. The verb keeps the knees soft, so for a walk that has to pass for a real person's
 use a recording: [a recorded walk](discoveries/recorded-walk.md) has the method and `lib/blender/recorded_walk.py`.
 Before using a free clip, [check how it stands](discoveries/clip-stance.md): many game clips crouch with the feet wide.
+If a take passes its checks and still looks stiff, [compare its joints with the recording](discoveries/stiff-takes.md).
 The clay cast gets its leg controls only when a spec uses one of these, so a desk-only spec renders exactly as it
 did before they existed.
 
