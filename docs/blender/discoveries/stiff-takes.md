@@ -45,7 +45,7 @@ touch something, so that the reach is found from the breathing body.
 
 On the worst take, a breath added after the hand was placed left the fingers 32.5 mm into the table top. Added before, it
 was 27.9. That passes our limit of 30 and is still a deep overlap, so look at it as well. Two other lively pick ups
-improved by 5 to 8 mm. Most takes of putting a thing down did not change.
+improved by 5 to 8 mm. None of the six takes of putting a thing down changed.
 
 ## Make calm and lively different acts
 
@@ -66,8 +66,8 @@ Posture and speed were enough for walking and standing. For sitting, standing up
 the lively person now glances to each side, shifting their weight if they are standing, and the calm one takes one slow
 look and settles. Looking went to 3 of 3 with a second look to the other side.
 
-Speed also went up for the last two rows, from 1.35 against 0.8 to 1.55 against 0.7. Neither the glance nor the speed is
-shown to be the cause on its own. The amount of movement does not predict it: looking failed at about three times as much.
+Speed also went up for those four and for the second try at looking, from 1.35 against 0.8 to 1.55 against 0.7. Neither
+the glance nor the speed is shown to be the cause on its own. The amount of movement does not predict it: looking failed at about three times as much.
 
 **Calm is slower and lower, not stiller.** A calm talker whose hips moved 6 mm a second and whose head turned 2.5 degrees a
 second was marked stiff on all three characters. With the hips at about 20, the head at about 10 degrees a second and
@@ -76,7 +76,7 @@ fuller hand movements, none was.
 ## Limits
 
 - One viewer. Two walks marked stiff on one page passed an hour later on another, so show a doubtful take twice.
-- Some walks by the heavy character were still marked stiff after the elbows were freed.
+- Both walks by the heavy character were still marked stiff after the elbows were freed.
 - In the pick ups the hips were made to move with the reach. The viewer could not tell them from hips that stood still.
 - All the lively characters end with the same two glances. Vary them before two share a scene.
 - The heavy character's arms still hang wide in a walk.
