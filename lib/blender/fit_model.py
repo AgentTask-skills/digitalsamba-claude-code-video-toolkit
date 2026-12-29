@@ -1129,6 +1129,29 @@ def skirt_hang(body, hem: float, hang: float, clothes: dict) -> int:
     return changed
 
 
+def own_leg(body, below: float) -> int:
+    """Under the knee every vertex goes with one leg. Where two cuffs touch, the weights are smoothed from one into
+    the other: a few vertices follow both legs, `part_legs` sees no side to cut between, and a scrap of cloth is
+    stretched from ankle to ankle. Each takes the leg it follows more. Returns how many were changed."""
+    index = {g.name: g.index for g in body.vertex_groups}
+    pairs = [(index[f"{k}.L"], index[f"{k}.R"]) for k in ("thigh", "shin", "foot") if f"{k}.L" in index and f"{k}.R" in index]
+    n = 0
+    for v in body.data.vertices:
+        if v.co.z > below:
+            continue
+        w = {g.group: g.weight for g in v.groups}
+        left, right = (sum(w.get(p[s], 0.0) for p in pairs) for s in (0, 1))
+        if min(left, right) < 0.02:
+            continue
+        for a, b in pairs:
+            keep, drop = (a, b) if left >= right else (b, a)
+            if drop in w:
+                body.vertex_groups[keep].add([v.index], w.get(keep, 0.0) + w[drop], "REPLACE")
+                body.vertex_groups[drop].remove([v.index])
+        n += 1
+    return n
+
+
 def part_legs(body, above: float | None = None) -> int:
     """Cut the faces that join one leg to the other. A generator often makes the feet (or knees) touch, and the
     mesh then runs from one shoe into the other: weighted, those faces stretch across the gap the moment a foot
@@ -1153,7 +1176,37 @@ def part_legs(body, above: float | None = None) -> int:
     cut = [f for f in bm.faces if len({side.get(v.index) for v in f.verts} - {None}) > 1
            and (above is None or min(v.co.z for v in f.verts) <= above)]
     if cut:
+        rim = {v for f in cut for v in f.verts}
         bmesh.ops.delete(bm, geom=cut, context="FACES")  # (and the edges and vertices left loose)
+        # what is left of the join can hang between the legs as a sliver on its own: a small island on the cut goes too
+        seen, scraps = set(), []
+        for v in [v for v in rim if v.is_valid]:
+            if v in seen:
+                continue
+            island, todo = {v}, [v]
+            while todo and len(island) <= 400:
+                for e in todo.pop().link_edges:
+                    for o in e.verts:
+                        if o not in island:
+                            island.add(o)
+                            todo.append(o)
+            seen |= island
+            if not todo and len(island) <= 400:
+                scraps += island
+        if scraps:
+            bmesh.ops.delete(bm, geom=scraps, context="VERTS")
+        # and the hole each leg is left with is closed, or the inside of the far cuff shows through it
+        edges = [e for e in bm.edges if e.is_boundary and any(v in rim for v in e.verts)]
+        made = bmesh.ops.holes_fill(bm, edges=edges, sides=0)["faces"] if edges else []
+        uv = bm.loops.layers.uv.active
+        for f in made:
+            f.smooth = True
+            for loop in f.loops if uv else ():             # (one texel of the cloth beside it: a new face has no paint)
+                near = [o for o in f.loops[0].vert.link_loops if o.face not in made]
+                if near:
+                    loop[uv].uv = near[0][uv].uv
+        if made:
+            bmesh.ops.triangulate(bm, faces=made)
         bm.to_mesh(body.data)
     bm.free()
     return len(cut)
@@ -1274,6 +1327,10 @@ def main():
             hung = skirt_hang(body, float(hem), float(fit["skirt_hang"]), fit["clothes"])
             print(f"fit: skirt, {hung} vertices of its cloth hang from the hips by {float(fit['skirt_hang']):.2f} "
                   "of what the legs had")
+    if hem is None:
+        single = own_leg(body, min(src["knL"].z, src["knR"].z))
+        if single:
+            print(f"fit: the legs touch under the knee: {single} vertices that followed both now follow one")
     parted = part_legs(body, None if hem is None else float(hem))
     if parted:
         print(f"fit: the legs touched in the model: {parted} faces joining one to the other were cut")
