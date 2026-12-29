@@ -792,12 +792,18 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     is read on the hand that was kept as it was made (the fit prints which), and mirrored for the other."""
     body_col, _ = _colours(body)
     donor_col, donor_img = _colours(donor)
-    cut = []
+    cut, why = [], None
     for side in (1, -1):
         theirs = find_hand(donor, side, donor_col, hue_tol if donor_hue_tol is None else donor_hue_tol,
                            light if donor_light is None else donor_light)
         piece = cut_hand(donor, theirs, "hand_piece", faces)
-        found = find_fingers(piece, theirs["centre"], theirs["normal"], side if side_from_arm else None)
+        try:
+            found = find_fingers(piece, theirs["centre"], theirs["normal"], side if side_from_arm else None)
+        except SystemExit as error:  # (one good hand is enough: the better one is used on both arms)
+            why = error
+            print(f"fit: skipped the {'left' if side > 0 else 'right'}-arm hand, {error}")
+            D.objects.remove(piece, do_unlink=True)
+            continue
         # how well formed it is: fingers that point the same way as each other (a splayed hand can't close on a bar)
         ways = [(f["joints"][2] - f["joints"][0]).normalized() for f in found["fingers"][1:]]
         found["form"] = len(ways) + sum(a.dot(b) for i, a in enumerate(ways) for b in ways[i + 1:]) / max(1, len(ways) * (len(ways) - 1) / 2)
@@ -805,6 +811,8 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     # Generators draw hands badly: a thumb on the wrong side, fingers splayed on one hand and not the other. So
     # the better formed of the two is used for both arms: as it is on the arm it belongs to (which hand it is
     # shows in the order of thumb, fingers and palm), and mirrored on the other. The two hands then match.
+    if not cut:
+        raise why
     best = max(cut, key=lambda c: c[2]["form"])
     laid = best[2]["thumb"]  # (the hand's length is wrist to fingertip, so the depth reads the same at any size)
     print(f"fit: hands, thumb root {100 * laid['depth'] / laid['length']:.0f}% of the hand's length out of the palm "

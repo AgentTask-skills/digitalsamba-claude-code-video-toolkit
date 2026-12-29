@@ -310,6 +310,18 @@ fitting the result gives a character that stands, blinks and holds a pose. What 
   more) keeps the old lines, a shorter lash joined to it is taken in with it, and an iris given by hand in `"iris"` is
   not measured again. Each eye is judged alone, so look at the pair for lids of unequal height. The plates are made in
   the fit, so fit the character again to get this.
+- **A lifelike face needs its lids and lips told.** Its eyes are too narrow and shaded to be found by their paint, and the
+  shade beside a mouth's corner reads as lip: one mouth measured 68 mm for 46, and it opened out into the cheek in
+  speech. With `"paint": "keep"`, put the lines in the fit's face, on the model as `eyes` are (character's right, then
+  left): `"lids": [{"upper": [[x, z], ...], "lower": [[x, z], ...], "iris": [x, z, radius]}, {...}]` and
+  `"lip_line": [[x, z], ...]` from corner to corner where the lips meet. A face landmark model run on a straight front
+  view gives all of them. The white and the iris are then plain colours, so the model's painted iris is not kept. Stills at rest hid both faults, so film a spoken line close up. Tried on two models.
+- **Cuffs that touch tear in a walk.** Vertices between the ankles followed both legs, so the cut missed them and a scrap
+  of cloth stretched from foot to foot. Under the knee each vertex now takes one leg, small slivers left on the cut
+  go, and a hole that lies in one leg is closed. Where the legs are joined at the thigh as well, the cut runs down one leg
+  and up the other and stays open, since closing it would join them again. None of this runs under a skirt.
+- **One good hand is enough.** The better hand is used on both arms, yet the fit stopped when either had joined fingers.
+  It now skips that one and says so, and stops only when both fail.
 - **Two faces that differ by how wide the eyes are come out alike on a kept painted face**, which cannot widen
   them. `hopeful` and `worried` both used the worried brow, and the skin over the eyes moved 0.0 mm between
   them. A kept face now reads `FACES_PAINT` (`lib/blender/character.py`): hope lifts the whole brow (`"hope"`

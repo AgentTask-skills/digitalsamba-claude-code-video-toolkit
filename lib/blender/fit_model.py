@@ -36,6 +36,9 @@ from the fingertips, where the arm's narrowest slice is not the wrist)
 whatever `wr` says, and `smooth` flattens a lump on both hands, in cm from the middle of the knuckle row), and in
 "face", "brows_hidden": [0] for a brow under a fringe. "lid": 0.3 rests the upper lids over that share of the eye
 (hooded eyes; without it the rig's eyes are wide open at rest).
+"lids": [{"upper": [[x, z], ...], "lower": [[x, z], ...], "iris": [x, z, radius]}, {...}] says where a lifelike face's eyes
+open, and "lip_line": [[x, z], ...] where its lips meet, corner to corner (three points or more to a line): the paint
+of such a face does not show either. The eye's white and iris are then plain colours, not the model's own paint.
 "skirt": 0.15 says the model wears a long skirt or dress with its hem at that height: the cloth above the hem
 shares the two legs' weights and is not cut between them (without it the fit parts the legs, and a skirt shows a
 slit up the front and the back).
@@ -1129,6 +1132,85 @@ def skirt_hang(body, hem: float, hang: float, clothes: dict) -> int:
     return changed
 
 
+def own_leg(body, below: float) -> int:
+    """Under the knee every vertex goes with one leg. Where two cuffs touch, the weights are smoothed from one into
+    the other: a few vertices follow both legs, `part_legs` sees no side to cut between, and a scrap of cloth is
+    stretched from ankle to ankle. Each takes the leg it follows more. Returns how many were changed."""
+    index = {g.name: g.index for g in body.vertex_groups}
+    pairs = [(index[f"{k}.L"], index[f"{k}.R"]) for k in ("thigh", "shin", "foot") if f"{k}.L" in index and f"{k}.R" in index]
+    n = 0
+    for v in body.data.vertices:
+        if v.co.z > below:
+            continue
+        w = {g.group: g.weight for g in v.groups}
+        left, right = (sum(w.get(p[s], 0.0) for p in pairs) for s in (0, 1))
+        if min(left, right) < 0.02:
+            continue
+        for a, b in pairs:
+            keep, drop = (a, b) if left >= right else (b, a)
+            if drop in w:
+                body.vertex_groups[keep].add([v.index], w.get(keep, 0.0) + w[drop], "REPLACE")
+                body.vertex_groups[drop].remove([v.index])
+        n += 1
+    return n
+
+
+SCRAP = 0.07  # a loose piece on the cut no longer than this share of the body's height is a sliver (one was 0.042; a shoe is 0.15)
+
+
+def tidy_cut(bm, rim, mark, was_open):
+    """After the legs are cut apart: slivers left loose on the cut go, and a hole that lies in one leg is closed, or
+    the inside of the far cuff shows through it. `mark` is 1 on the left leg's vertices and 2 on the right's. A hole
+    that runs down one leg and up the other (legs joined at the thigh too) stays open: closed, it joins them again. So does one
+    that takes in an edge the model had open already (`was_open`): that is a trouser's own hem, or a hole of its own."""
+    zs = [v.co.z for v in bm.verts]
+    longest = SCRAP * (max(zs) - min(zs)) if zs else 0.0
+    seen, scraps = set(), []
+    for v in rim:
+        if v in seen:
+            continue
+        island, todo, small = {v}, [v], True
+        low, high = v.co.copy(), v.co.copy()
+        while todo and small:
+            for e in todo.pop().link_edges:
+                for o in e.verts:
+                    if o not in island:
+                        island.add(o)
+                        todo.append(o)
+                        low = Vector(map(min, low, o.co))
+                        high = Vector(map(max, high, o.co))
+            small = max(high - low) <= longest
+        seen |= island
+        if small:
+            scraps += island
+    if scraps:
+        bmesh.ops.delete(bm, geom=scraps, context="VERTS")
+    near = {v for v in rim if v.is_valid}
+    todo, holes = {e for e in bm.edges if e.is_boundary}, []
+    while todo:
+        edge = todo.pop()
+        hole, grow = {edge}, [edge]
+        while grow:
+            for v in grow.pop().verts:
+                for e in v.link_edges:
+                    if e in todo:
+                        todo.discard(e)
+                        hole.add(e)
+                        grow.append(e)
+        on = {v for e in hole for v in e.verts}
+        if on & near and not any(e[was_open] for e in hole) and len({v[mark] for v in on}) == 1 and next(iter(on))[mark]:
+            holes += hole
+    made = bmesh.ops.holes_fill(bm, edges=holes, sides=0)["faces"] if holes else []
+    uv = bm.loops.layers.uv.active
+    for f in made:
+        f.smooth = True
+        beside = [o for v in f.verts for o in v.link_loops if o.face not in made] if uv else []
+        for loop in f.loops if beside else ():  # (one texel of the cloth beside it: a new face has no paint)
+            loop[uv].uv = beside[0][uv].uv
+    if made:
+        bmesh.ops.triangulate(bm, faces=made)
+
+
 def part_legs(body, above: float | None = None) -> int:
     """Cut the faces that join one leg to the other. A generator often makes the feet (or knees) touch, and the
     mesh then runs from one shoe into the other: weighted, those faces stretch across the gap the moment a foot
@@ -1153,7 +1235,18 @@ def part_legs(body, above: float | None = None) -> int:
     cut = [f for f in bm.faces if len({side.get(v.index) for v in f.verts} - {None}) > 1
            and (above is None or min(v.co.z for v in f.verts) <= above)]
     if cut:
+        mark = bm.verts.layers.int.new("leg")
+        for v in bm.verts:
+            v[mark] = {"L": 1, "R": 2}.get(side.get(v.index), 0)
+        was_open = bm.edges.layers.int.new("open")
+        for e in bm.edges:
+            e[was_open] = int(e.is_boundary)
+        rim = {v for f in cut for v in f.verts}
         bmesh.ops.delete(bm, geom=cut, context="FACES")  # (and the edges and vertices left loose)
+        if above is None:
+            tidy_cut(bm, [v for v in rim if v.is_valid], mark, was_open)
+        bm.verts.layers.int.remove(mark)
+        bm.edges.layers.int.remove(was_open)
         bm.to_mesh(body.data)
     bm.free()
     return len(cut)
@@ -1274,6 +1367,10 @@ def main():
             hung = skirt_hang(body, float(hem), float(fit["skirt_hang"]), fit["clothes"])
             print(f"fit: skirt, {hung} vertices of its cloth hang from the hips by {float(fit['skirt_hang']):.2f} "
                   "of what the legs had")
+    if hem is None:
+        single = own_leg(body, min(src["knL"].z, src["knR"].z))
+        if single:
+            print(f"fit: {single} vertices under the knee followed both legs and now follow one")
     parted = part_legs(body, None if hem is None else float(hem))
     if parted:
         print(f"fit: the legs touched in the model: {parted} faces joining one to the other were cut")

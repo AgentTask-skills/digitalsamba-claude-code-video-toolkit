@@ -1,0 +1,292 @@
+"""A lifelike generated model: told lids and lips, touching cuffs, and one bad hand."""
+
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from lib.blender import facepaint
+from lib.blender.facepaint import eye_from_lids, lips_from_line, measure_eye
+
+ROOT = Path(__file__).resolve().parents[2]
+BLENDER = os.environ.get("BLENDER") or shutil.which("blender")
+
+
+class ToldFaceTests(unittest.TestCase):
+    def patch(self):
+        P = np.ones((110, 220, 4), dtype=np.float32)
+        P[..., :3] = (0.7, 0.5, 0.4)                     # skin alone: there is no painted eye to find
+        return P
+
+    def test_told_lids_give_the_opening(self):
+        P = self.patch()
+        self.assertIsNone(measure_eye(P))
+        x = np.linspace(0.008, 0.036, 9)
+        bow = 0.005 * np.sin(np.linspace(0, np.pi, 9))
+        upper, lower = list(zip(x, 0.011 + bow)), list(zip(x, 0.011 - bow))
+        e = eye_from_lids(P, upper, lower, (0.022, 0.0112, 0.006))
+        self.assertAlmostEqual(e["open"][0], 0.028, delta=0.0006)
+        self.assertAlmostEqual(e["open"][1], 0.010, delta=0.0008)
+        self.assertGreater(e["plates"]["data"][55, 110, 0], 0.9)
+        self.assertLess(e["plates"]["data"][100, 110, 0], 0.1)
+        turned = eye_from_lids(P, upper[::-1], lower[::-1], (0.022, 0.0112, 0.006))
+        self.assertEqual(turned["open"], e["open"])      # either end of a line may come first
+
+    def test_lids_too_small_to_draw_are_refused(self):
+        line = [(0.010, 0.011), (0.0102, 0.011)]
+        self.assertIsNone(eye_from_lids(self.patch(), line, line, (0.010, 0.011, 0.006)))
+
+    def test_told_line_sets_the_mouth(self):
+        got = lips_from_line([(x, 0.001 + 2 * x * x) for x in np.linspace(0.026, -0.020, 11)])
+        self.assertAlmostEqual(got["width"], 0.046)
+        self.assertAlmostEqual(got["centre"], 0.003)
+        np.testing.assert_allclose(got["line"], [2, 0, 0.001], atol=1e-9)
+
+
+class MeasureToldFaceTests(unittest.TestCase):
+    """measure() from the fit's face to the eyes and lips, with a model that shows bare skin."""
+
+    def face(self, shift=0.0, inward=0.0):
+        def lid(x, way):
+            xs = np.linspace(x - 0.014, x + 0.014, 9)
+            bow = 0.005 * np.sin(np.linspace(0, np.pi, 9))
+            return {"upper": [[a, 1.5 + b] for a, b in zip(xs, bow)], "lower": [[a, 1.5 - b] for a, b in zip(xs, bow)],
+                    "iris": [x + way * inward, 1.5, 0.006]}
+        return {"eyes": [[shift - 0.03, 1.5], [shift + 0.03, 1.5]], "eye_size": [0.028, 0.010], "mouth": [shift, 1.43],
+                "mouth_width": 0.05, "paint": "keep", "lids": [lid(shift - 0.03, 1), lid(shift + 0.03, -1)],
+                "lip_line": [[shift + x, 1.43 + 2 * x * x] for x in np.linspace(-0.023, 0.023, 7)]}
+
+    def measure(self, face, centre_x=0.0):
+        def skin(ob, x0, x1, z0, z1, step):
+            P = np.ones((round((z1 - z0) / step), round((x1 - x0) / step), 4), dtype=np.float32)
+            P[..., :3] = (0.7, 0.5, 0.4)
+            return P, None
+        with mock.patch.object(facepaint, "sample_front", skin):
+            return facepaint.measure(None, face, centre_x)
+
+    def test_the_middle_of_the_model_is_taken_off_once(self):
+        for shift in (0.0, 0.04):
+            seen = self.measure(self.face(shift), shift)
+            for e, x in zip(seen["eyes"], (-0.03, 0.03)):
+                self.assertAlmostEqual(e["box"][0] + e["iris"][0], x, places=6)
+                self.assertAlmostEqual(e["open"][0], 0.028, delta=0.0006)
+            self.assertAlmostEqual(seen["lips"]["centre"], 0, places=6)
+
+    def test_a_lip_line_counts_where_the_paint_shows_no_lips(self):
+        lips = self.measure(self.face())["lips"]
+        self.assertAlmostEqual(lips["width"], 0.046)
+        self.assertTrue({"upper", "lower", "colour", "corners_up", "centre", "line"} <= set(lips))
+        with mock.patch.object(facepaint, "measure_lips", side_effect=AssertionError("read under a moustache")):
+            self.assertAlmostEqual(self.measure({**self.face(), "moustache": True})["lips"]["width"], 0.046)
+
+    def test_centring_the_gaze_keeps_the_told_lids(self):
+        face = self.face(inward=0.003)
+        plain, centred = self.measure(face), self.measure({**face, "centre_gaze": True})
+        self.assertEqual(centred["eyes"][0]["open"], plain["eyes"][0]["open"])
+        self.assertLess(centred["rest_offsets"][0], 0)
+        self.assertGreater(centred["rest_offsets"][1], 0)
+
+    def test_wrong_lines_say_what_is_wrong(self):
+        face = self.face()
+        lids = face["lids"]
+        turned = [{**e, "upper": e["lower"], "lower": e["upper"]} for e in lids]
+        for change, words in (({"lids": lids[:1]}, "both eyes"), ({"lids": lids[::-1]}, "may be swapped"),
+                              ({"lids": turned}, "they are swapped"), ({"lip_line": [[0, 1.4]]}, "three or more"),
+                              ({"lip_line": [[0, 1.4], [0.01], [0.02, 1.4]]}, "three or more"), ({"lids": [None, lids[1]]}, "need iris"),
+                              ({"lids": [{k: v for k, v in e.items() if k != "iris"} for e in lids]}, "need iris")):
+            with self.assertRaisesRegex(ValueError, words):
+                self.measure({**face, **change})
+
+
+@unittest.skipUnless(BLENDER, "Blender required")
+class FitTests(unittest.TestCase):
+    def probe(self, scene):
+        run = subprocess.run([BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "--python-expr", scene],
+                             cwd=ROOT, capture_output=True, text=True, timeout=90)
+        self.assertEqual(run.returncode, 0, run.stdout[-3000:] + run.stderr[-3000:])
+
+    def test_touching_cuffs_part_cleanly(self):
+        self.probe("""
+import sys
+import bpy, bmesh
+sys.path.insert(0, "lib/blender")
+from fit_model import own_leg, part_legs
+
+# two tubes side by side, joined over a patch near the foot
+bm = bmesh.new()
+rings = {}
+for s in (-1, 1):
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=.05, radius2=.05, depth=.4,
+                          matrix=__import__("mathutils").Matrix.Translation((s * .06, 0, .2)))
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > .1], cuts=7)
+bm.verts.ensure_lookup_table()
+near = {s: sorted((v for v in bm.verts if v.co.x * s > 0 and abs(v.co.y) < .03 and abs(v.co.x) < .02 and .04 < v.co.z < .2),
+                  key=lambda v: (round(v.co.z, 3), v.co.y)) for s in (-1, 1)}
+gone = [f for f in bm.faces if all(v in near[-1] for v in f.verts) or all(v in near[1] for v in f.verts)]
+assert gone
+bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
+loops = [e for e in bm.edges if e.is_boundary]
+bmesh.ops.bridge_loops(bm, edges=loops)
+me = bpy.data.meshes.new("legs"); bm.to_mesh(me); bm.free()
+ob = bpy.data.objects.new("legs", me); bpy.context.collection.objects.link(ob)
+g = {n: ob.vertex_groups.new(name=n) for n in ("shin.L", "shin.R")}
+for v in me.vertices:
+    left = .5 + .5 * max(-1, min(1, v.co.x / .03))
+    for n, w in (("shin.L", left), ("shin.R", 1 - left)):
+        if w > 0: g[n].add([v.index], w, "REPLACE")
+assert own_leg(ob, .5) > 0
+for v in me.vertices:
+    assert len(v.groups) == 1 and abs(v.groups[0].weight - 1) < 1e-5, [(q.group, q.weight) for q in v.groups]
+assert own_leg(ob, .5) == 0
+assert part_legs(ob) > 0
+bm = bmesh.new(); bm.from_mesh(me)
+assert not [e for e in bm.edges if e.is_boundary], "a cuff was left open"
+assert all(len({v.co.x > 0 for v in f.verts}) == 1 for f in bm.faces)
+""")
+
+    BLOCKS = """
+import sys
+import bpy, bmesh
+sys.path.insert(0, "lib/blender")
+from fit_model import part_legs
+
+def model(cells, size, side_of):
+    # the outer faces of a set of cubes, weighted whole to one leg or to the hips
+    bm, V = bmesh.new(), {}
+    uv = bm.loops.layers.uv.new("UV")
+    def at(p):
+        if p not in V: V[p] = bm.verts.new([c * size for c in p])
+        return V[p]
+    for c in cells:
+        for ax in range(3):
+            for end in (0, 1):
+                n = list(c); n[ax] += 1 if end else -1
+                if tuple(n) in cells: continue
+                a, b = [i for i in range(3) if i != ax]
+                quad = []
+                for u, w in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    q = list(c); q[ax] += end; q[a] += u; q[b] += w
+                    quad.append(at(tuple(q)))
+                f = bm.faces.new(quad)
+                for loop in f.loops: loop[uv].uv = (0.7, 0.7)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new("m"); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new("m", me); bpy.context.collection.objects.link(ob)
+    g = {n: ob.vertex_groups.new(name=n) for n in ("hips", "shin.L", "shin.R")}
+    for v in me.vertices: g[side_of(v.co)].add([v.index], 1, "REPLACE")
+    return ob
+
+def leg(co):
+    return "hips" if co.z > .81 else "shin.L" if co.x > .001 else "shin.R"
+
+def across(ob):
+    return sum(1 for p in ob.data.polygons if len({leg(ob.data.vertices[i].co) for i in p.vertices} - {"hips"}) > 1)
+
+def open_edges(ob):
+    bm = bmesh.new(); bm.from_mesh(ob.data); n = sum(e.is_boundary for e in bm.edges); bm.free(); return n
+"""
+
+    def test_legs_joined_at_the_thigh_are_not_joined_again(self):
+        self.probe(self.BLOCKS + """
+for join in (.7, .5, .2):
+    cells = {(i, j, k) for k in range(25) for i in range(-4, 4) for j in range(-2, 2)
+             if k >= 20 or i not in (-1, 0) or k * .04 >= join}
+    ob = model(cells, .04, leg)
+    assert across(ob) > 0
+    assert part_legs(ob) > 0
+    assert across(ob) == 0, (join, across(ob))
+    assert "leg" not in ob.data.attributes
+""")
+
+    def test_a_sliver_goes_and_a_shoe_and_a_skirt_stay(self):
+        self.probe(self.BLOCKS + """
+# two long legs that never meet, with a sliver between them, and shoes welded to each other
+legs = {(i, j, k) for k in range(10, 90) for i in (-8, -7, 6, 7) for j in (0, 1)}
+shoes = {(i, j, k) for k in range(0, 4) for i in range(-6, 6) for j in range(-10, 4)}
+sliver = {(i, 0, 6) for i in (-1, 0)}
+def side(co): return "shin.L" if co.x > 0 else "shin.R"
+def count(ob, test): return sum(1 for v in ob.data.vertices if test(v.co))
+is_sliver = lambda co: .055 < co.z < .075
+is_shoe = lambda co: co.z < .045
+ob = model(legs | shoes | sliver, .01, side)
+was = count(ob, is_shoe)
+assert count(ob, is_sliver) and part_legs(ob) > 0
+assert count(ob, is_sliver) == 0
+assert count(ob, is_shoe) == was, (was, count(ob, is_shoe))
+assert open_edges(ob) == 0
+uv = ob.data.uv_layers.active.data
+assert all(abs(d.uv[0] - .7) < 1e-4 for d in uv), "a new face has no paint"
+skirt = model(legs | shoes | sliver, .01, side)
+part_legs(skirt, .5)
+assert open_edges(skirt) > 0 and count(skirt, is_sliver) > 0
+""")
+
+    def test_an_open_trouser_hem_stays_open(self):
+        self.probe(self.BLOCKS + """
+cells = {(i, j, k) for k in range(20) for i in range(-4, 4) for j in range(-2, 2) if i not in (-1, 0) or k < 3}
+ob = model(cells, .04, leg)
+bm = bmesh.new(); bm.from_mesh(ob.data)
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < .001 for v in f.verts)], context="FACES_ONLY")
+bm.to_mesh(ob.data); bm.free()
+assert part_legs(ob) > 0
+assert not [p for p in ob.data.polygons if all(ob.data.vertices[i].co.z < .001 for i in p.vertices)], "the hem was capped"
+""")
+
+    def test_a_strip_goes_by_its_whole_length(self):
+        self.probe(self.BLOCKS + """
+# 9 cm of strip on an 80 cm body (limit 5.6): reached from its middle it is 4.5 cm either way, and it still stays
+legs = {(i, j, k) for k in range(10, 90) for i in (-8, -7, 6, 7) for j in (0, 1)}
+strip = {(i, j, 5) for i in (-1, 0) for j in range(-4, 5)}
+ob = model(legs | strip, .01, lambda co: "shin.L" if co.x > 0 else "shin.R")
+part_legs(ob)
+assert any(v.co.z < .095 for v in ob.data.vertices)
+""")
+
+    def test_one_bad_hand_is_skipped_and_two_are_refused(self):
+        self.probe("""
+import sys
+import types
+import bpy
+sys.path.insert(0, "lib/blender")
+import hands
+
+class Stop(Exception):
+    pass
+
+bad = set()
+seen = []
+hands._colours = lambda ob: (None, None)
+hands.find_hand = lambda ob, side, *a: {"centre": None, "normal": None, "side": side}
+def cut(donor, theirs, name, faces):
+    ob = bpy.data.objects.new(name, bpy.data.meshes.new(name)); ob["side"] = theirs["side"]; return ob
+hands.cut_hand = cut
+def fingers(piece, *a):
+    side = piece["side"]
+    if side in bad:
+        raise SystemExit(f"hands: found 2 finger(s) on hand {side}")
+    seen.append(side)
+    raise Stop
+hands.find_fingers = fingers
+body = donor = bpy.data.objects["Cube"]
+bad = {1}
+try:
+    hands.graft(body, donor, {})
+except Stop:
+    pass
+assert seen == [-1], seen                     # the bad left hand did not end the fit
+bad = {1, -1}
+try:
+    hands.graft(body, donor, {})
+except SystemExit as error:
+    assert "found 2 finger" in str(error)
+else:
+    raise AssertionError("two bad hands were accepted")
+""")
+
+
+if __name__ == "__main__":
+    unittest.main()

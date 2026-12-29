@@ -432,6 +432,56 @@ def measure_eye(P, step=STEP, iris=None, *, moving_iris=False, whole_iris=False)
     }
 
 
+def eye_from_lids(P, upper, lower, iris, step=STEP):
+    """An eye whose lids and iris are told, in metres from the patch's corner: a lifelike eye is too small and too
+    shaded to be found by its paint. Same result as measure_eye; the white and the iris are plain."""
+    h, w = P.shape[:2]
+    up, low = (np.array(sorted(line), dtype=float) / step for line in (upper, lower))
+    cx, cz, r = (v / step for v in iris)
+    x0, x1 = int(max(0, min(up[0, 0], low[0, 0]))), int(min(w - 1, max(up[-1, 0], low[-1, 0])))
+    if x1 - x0 < 8 or r < 3:
+        return None
+    X = np.arange(w)
+    k = np.ones(9) / 9
+    smooth = lambda v: np.convolve(np.pad(v, 4, mode="edge"), k, mode="valid")  # noqa: E731
+    tops, bots = smooth(np.interp(X, up[:, 0], up[:, 1])), smooth(np.interp(X, low[:, 0], low[:, 1]))
+    tops = np.maximum(tops, bots + 1)
+    span = float((tops - bots)[x0:x1 + 1].max())
+    zz, xx = np.mgrid[0:h, 0:w]
+    tall = np.full(w, span)
+    tall[x0:x1 + 1] = np.maximum((tops - bots)[x0:x1 + 1], 0.25 * span)
+    hh = ((tops[None] - zz) / tall[None]).astype(np.float32)
+    wide = (xx >= x0) & (xx <= x1)
+    opening = wide & (zz >= bots[None]) & (zz <= tops[None])
+    band = _dilate(opening, max(2, int(0.002 / step))) & ~opening      # (the painted lashes a shut lid has to cover)
+    rad = np.hypot(xx - cx, zz - cz)
+    skin = _skin(P)
+    ring = opening & (rad > 0.45 * r) & (rad < 0.85 * r)
+    colour = np.median(P[ring][:, :3], axis=0) if ring.sum() > 10 else np.array([0.25, 0.16, 0.10])
+    white = np.array([0.90, 0.88, 0.86])
+    fill = P[..., :3].copy()
+    fill[opening] = white
+    soft = _blur(fill, 2)
+    near = _dilate(opening, 2)
+    fill[near] = soft[near]
+    half = int(math.ceil(1.15 * r)) + 2
+    size = 2 * half + 1
+    sz, sx = np.mgrid[0:size, 0:size]
+    srad = np.hypot(sx - half, sz - half)
+    sprite = np.where((srad < 0.42 * r)[..., None], 0.02, colour).astype(np.float32)
+    mid = int(np.clip(round(cx), 0, w - 1))
+    return {
+        "open": [(x1 - x0 + 1) * step, span * step], "corner": [x0 * step, x1 * step],
+        "iris": [cx * step, cz * step], "iris_r": r * step, "pupil_r": 0.42 * r * step,
+        "iris_colour": [float(v) for v in colour], "covered": float(np.clip((cz + r - tops[mid]) / (2 * r), 0, 1)),
+        "under": float(np.clip((bots[mid] - (cz - r)) / (2 * r), 0, 1)),
+        "lash_m": 0.0006, "lash_colour": [float(v) for v in skin * 0.25],
+        "lid_colour": [float(v) for v in skin], "skin": [float(v) for v in skin], "sprite_m": size * step,
+        "plates": {"fill": fill, "iris": sprite,
+                   "data": np.dstack([_blur(opening, 2), np.clip((hh + 0.5) / 1.5, 0, 1), _blur(band, 1)])},
+    }
+
+
 def measure_lips(P, step=STEP):
     """Painted lips, from a patch round the mouth. Returns None when the mouth is a line with no lips to it."""
     h, w = P.shape[:2]
@@ -468,6 +518,44 @@ def measure_lips(P, step=STEP):
             "lower": float(np.median(np.array(lower)[mid])) * step, "colour": [float(v) for v in colour],
             "corners_up": float((line[:3].mean() + line[-3:].mean()) / 2 - np.median(line[mid])) * step,
             "line": [float(v) for v in curve], "centre": float((cols.max() + cols.min() + 1) / 2 - w / 2) * step}
+
+
+def _line(points, name):
+    try:
+        p = np.asarray(points, dtype=float)
+    except (TypeError, ValueError):  # (points of uneven length, or a null)
+        p = np.empty(0)
+    if p.ndim != 2 or p.shape[1] != 2 or len(p) < 3 or not np.isfinite(p).all() or np.ptp(p[:, 0]) <= 0:
+        raise ValueError(f"{name} must be three or more [x, z] points across the face")
+    return p
+
+
+def check_told(face: dict) -> None:
+    """The lines a fit gives for a lifelike face, or a plain word on what is wrong with them."""
+    if face.get("lip_line") is not None:
+        _line(face["lip_line"], "lip_line")
+    if face.get("lids") is None:
+        return
+    if len(face["lids"]) != 2:
+        raise ValueError("lids must hold both eyes, the character's right first")
+    for lid, (x, _), which in zip(face["lids"], face["eyes"], ("right", "left")):
+        missing = {"upper", "lower", "iris"} - set(lid or ())
+        if missing:
+            raise ValueError(f"the {which} eye's lids need {', '.join(sorted(missing))}")
+        up, low = _line(lid["upper"], f"the {which} eye's upper lid"), _line(lid["lower"], f"the {which} eye's lower lid")
+        if np.shape(lid["iris"]) != (3,) or not np.isfinite(lid["iris"]).all() or lid["iris"][2] <= 0:
+            raise ValueError(f"the {which} eye's iris must be x, z and a radius")
+        if up[:, 1].mean() <= low[:, 1].mean():
+            raise ValueError(f"the {which} eye's upper lid is under its lower lid: they are swapped")
+        if not low[:, 0].min() <= x <= low[:, 0].max():
+            raise ValueError(f"the {which} eye's lids are not round its mark in eyes: the two eyes may be swapped")
+
+
+def lips_from_line(points):
+    """The mouth's width, middle and the curve where the lips meet, from points along it (metres from the mouth mark):
+    on a lifelike face the shade beside a corner reads as lip, and the opening then runs out into the cheek."""
+    x, z = np.array(sorted(points), dtype=float).T
+    return {"width": float(x[-1] - x[0]), "centre": float((x[-1] + x[0]) / 2), "line": [float(v) for v in np.polyfit(x, z, 2)]}
 
 
 # ------------------------------------------------------------------ what the check says
@@ -574,20 +662,30 @@ def measure(ob, face: dict, centre_x: float = 0.0, step=STEP):
     Returns `seen`: the eyes (character's right, then left; None where no painted eye was found), each with
     its `box` (x0, x1, z0, z1 on the model) and its arrays under `plates`, and the lips."""
     ew, eh = face["eye_size"]
+    check_told(face)
     seen = {"eyes": [], "lips": None}
     patches = []
     for i, (x, z) in enumerate(face["eyes"]):
-        box = (x - centre_x - 0.8 * ew, x - centre_x + 0.8 * ew, z - 0.75 * eh, z + 0.75 * eh)
+        tall = max(eh, 0.8 * ew) if face.get("lids") else eh  # (a real eye is narrow, and its lashes need room)
+        box = (x - centre_x - 0.8 * ew, x - centre_x + 0.8 * ew, z - 0.75 * tall, z + 0.75 * tall)
         P, _ = sample_front(ob, *box, step)
         # ("iris": [[x, z, radius], [x, z, radius]] in the fit's face, on the model as `eyes` are: a pale iris)
         told = face["iris"][i] if face.get("iris") else None
         iris = (told[0] - centre_x - box[0], told[1] - box[2], told[2]) if told else None
-        e = measure_eye(P, step, iris)
+        # ("lids": for each eye its upper and lower line and its iris (x, z, radius), on the model as `eyes` are)
+        if face.get("lids"):
+            lid = face["lids"][i]
+            here = lambda line: [(q[0] - centre_x - box[0], q[1] - box[2]) for q in line]  # noqa: E731, B023
+            e = eye_from_lids(P, here(lid["upper"]), here(lid["lower"]), (*here([lid["iris"]])[0], lid["iris"][2]), step)
+        else:
+            e = measure_eye(P, step, iris)
         if e:
             e["box"] = list(box)
         seen["eyes"].append(e)
         patches.append((P, iris))
-    if face.get("paint") == "keep" and face.get("centre_gaze") is True and any(rest_offsets(seen["eyes"])):
+    if face.get("lids") and face.get("paint") == "keep" and face.get("centre_gaze") is True:
+        seen["rest_offsets"] = rest_offsets(seen["eyes"])  # (a told iris is whole already: nothing to measure again)
+    elif face.get("paint") == "keep" and face.get("centre_gaze") is True and any(rest_offsets(seen["eyes"])):
         corrected = []
         for (patch, iris), original in zip(patches, seen["eyes"]):
             e = measure_eye(patch, step, iris, moving_iris=True)
@@ -605,11 +703,16 @@ def measure(ob, face: dict, centre_x: float = 0.0, step=STEP):
         for eye in seen["eyes"]:
             if eye:
                 eye["lid_colour"] = lid.tolist()
-    if not face.get("moustache"):
+    if not face.get("moustache") or face.get("lip_line"):
         mw = face["mouth_width"]
         mx, mz = face["mouth"]
         P, _ = sample_front(ob, mx - centre_x - 0.75 * mw, mx - centre_x + 0.75 * mw, mz - 0.3 * mw, mz + 0.3 * mw, step)
-        seen["lips"] = measure_lips(P, step)
+        seen["lips"] = None if face.get("moustache") else measure_lips(P, step)  # (it would read the hair's colour)
+        if face.get("lip_line"):
+            told = lips_from_line([(x - mx, z - mz) for x, z in face["lip_line"]])
+            # (lips the paint does not show: heights in the usual share of the width, and the skin a little redder)
+            seen["lips"] = {**(seen["lips"] or {"upper": 0.16 * told["width"], "lower": 0.2 * told["width"], "corners_up": 0.0,
+                                                "colour": [float(v) for v in _skin(P) * (0.95, 0.75, 0.75)]}), **told}
     return seen
 
 
