@@ -24,8 +24,8 @@ When scaling a leg, scale each bone along its length (`scale.y` on the pose bone
 the shin and the foot. Otherwise the thigh's scale carries down. These repairs were made in private scripts and are not in
 `lib/blender`.
 
-Check the legs before keying anything. A model that stands with one foot further out gives longer bones on that side. `rig` is the character's
-armature. Add the two numbers. A minus means the right leg is longer:
+Check the legs before keying anything. A model that stands with one foot further out gives longer bones on that side.
+`rig` is the character's armature. Add the two numbers. A minus means the right leg is longer:
 
 ```python
 for name in ("thigh.", "shin."):
