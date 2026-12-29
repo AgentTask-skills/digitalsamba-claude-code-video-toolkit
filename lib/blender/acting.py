@@ -122,14 +122,15 @@ def talk(p, words, frame, fps, amount: float = 1.5, seed: int = 0):
     op = np.array([k[1] for k in knots]) * amount
     rd = np.array([k[2] for k in knots]) * amount
     f0, f1 = frame(words[0][1]) - 2, frame(words[-1][2]) + 3
+    start = frame(0)  # (a shot can begin on any frame, not only 1)
     opens, rounds, jaw = _talk_keys(p)
     last = None
     for f in range(f0, f1 + 1):
-        t = (f - 1) / fps
+        t = (f - start) / fps
         a, b = float(np.interp(t, ts, op, left=0.0, right=0.0)), float(np.interp(t, ts, rd, left=0.0, right=0.0))
         # (a held shut mouth is keyed at each end of the hold only)
         if a < 1e-3 and b < 1e-3 and last == 0 and f not in (f0, f1) and \
-                float(np.interp(f / fps, ts, op, left=0.0, right=0.0)) < 1e-3:
+                float(np.interp((f + 1 - start) / fps, ts, op, left=0.0, right=0.0)) < 1e-3:
             continue
         last = 0 if a < 1e-3 and b < 1e-3 else 1
         for kb, v in ((opens, min(1.5, a)), (rounds, min(1.2, b)), (jaw, min(1.4, 0.8 * a + 0.5 * b))):
