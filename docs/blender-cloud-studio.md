@@ -13,7 +13,7 @@ with `--authorize-spend`, and `blender_render.py batch submit` with `--approve-s
 | Private, and too slow here | [One RunPod Secure Pod over SSH](#runpod-rehearsal-and-limits), `blender_session.py start --cloud runpod` | PNG files copied back. You join them and add the sound |
 | Approved for the public, Cycles, each frame independent | [One supervised marketplace worker](projects/cloud-rendering/OPERATIONS.md#submit-one-supervised-public-worker), `batch submit`, on SaladCloud. Someone stays with it to the end. Do not start Vast.ai workers: that route has not passed a live test, and the command does not refuse `"provider": "vast"`, so check the request file. Unattended use is deferred | Checked frames, then a film |
 
-Marketplace hosts can read your files, so send no private scene there. For a few frames a rented GPU often loses to
+[SaladCloud for Blender renders](salad.md) has the price, the setup and what it cannot do. Marketplace hosts can read your files, so send no private scene there. For a few frames a rented GPU often loses to
 your own machine once startup is counted. Compare [whole sessions](blender/benchmarks/workloads.md) first.
 
 **Both rented paths, sessions and batches render Cycles only.** A spec defaults to EEVEE, so its colours, glow and shadows will differ.

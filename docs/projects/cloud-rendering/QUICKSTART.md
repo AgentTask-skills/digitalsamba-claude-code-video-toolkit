@@ -1,6 +1,6 @@
 # Render a resumable Cycles film locally
 
-Run from the repository root with uv, Blender 5.3.0, FFmpeg and ffprobe. Use a clean Blender configuration. This example creates six frames with a score, checks the result and leaves a one second MP4. It needs no cloud credentials or vendor extras. The initial sync may download packages. To compare this with other ways to render, see [which path for a slow render](../../blender-cloud-studio.md#which-path-for-a-slow-render).
+Run from the repository root with uv, Blender 5.3.0, FFmpeg and ffprobe. Use a clean Blender configuration. This example creates six frames with a score, checks the result and leaves a one second MP4. It needs no cloud credentials or vendor extras. The initial sync may download packages. To compare this with other ways to render, see [which path for a slow render](../../blender-cloud-studio.md#which-path-for-a-slow-render). For cheap rented renders read [SaladCloud](../../salad.md).
 
 ## Start with a fresh checkout
 
