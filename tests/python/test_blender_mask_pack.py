@@ -1,9 +1,8 @@
 """Packed masks must draw the same picture in EEVEE and Cycles."""
 import subprocess
+import sys
 import unittest
 from pathlib import Path
-
-import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -16,7 +15,7 @@ class MaskPackTests(unittest.TestCase):
         run = subprocess.run([blender_render.installed_blender(), "-b", "-noaudio", "--factory-startup", "--python-exit-code", "1",
                               "-P", str(ROOT / "tests" / "blender_mask_pack.py")], capture_output=True, text=True, errors="replace", timeout=240)
         self.assertEqual(run.returncode, 0, (run.stdout + run.stderr)[-1500:])
-        self.assertIn("PACK layers", run.stdout)
+        self.assertIn("PACK done", run.stdout)
 
 
 if __name__ == "__main__":
