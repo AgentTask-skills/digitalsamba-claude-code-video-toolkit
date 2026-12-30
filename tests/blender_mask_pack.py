@@ -8,7 +8,7 @@ import numpy as np  # noqa: E402
 import mask_pack as pl  # noqa: E402
 
 
-def skin(masks, colours=0, shift=0., group=False, noise=False):
+def skin(masks, colours=0, shift=0., group=False, noise=False, pbr=False):
     """A plain sheet whose material adds up its layers."""
     bpy.ops.mesh.primitive_grid_add(x_subdivisions=20, y_subdivisions=20, size=2)
     ob = bpy.context.object
@@ -29,6 +29,11 @@ def skin(masks, colours=0, shift=0., group=False, noise=False):
         outs.append(n.outputs["Fac"] if i < masks else n.outputs["Color"])
     if noise:
         outs.append(nt.nodes.new("ShaderNodeTexNoise").outputs[0])
+    if pbr:                                                 # a texture and a normal map on one UV map cost two
+        pic = nt.nodes.new("ShaderNodeTexImage")
+        pic.image = bpy.data.images.new("Pic", 4, 4)
+        bump = nt.nodes.new("ShaderNodeNormalMap")
+        outs += [pic.outputs[0], bump.outputs[0]]
     last = outs[0]
     for out in outs[1:]:
         m = nt.nodes.new("ShaderNodeMath")
@@ -116,4 +121,8 @@ assert off(edge, picture(edge, "CYCLES"))[1] < .02
 print("PACK refuses", refused(skin(4, 14)))
 print("PACK refuses", refused(skin(24, group=True)))
 print("PACK refuses", refused(skin(1, 13, noise=True)))
+print("PACK refuses", refused(skin(4, 12, pbr=True)))
+for fits, n in ((skin(4, 11, pbr=True), 14), (skin(4, 12, noise=True), 14)):
+    assert pl.pack(fits) == {fits.active_material.name: n}
+    assert off(fits, picture(fits, "CYCLES"))[1] < .02
 print("PACK done")

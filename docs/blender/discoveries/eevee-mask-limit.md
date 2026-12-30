@@ -8,8 +8,8 @@ EEVEE: Material Skin_deferred_mesh uses too many attributes.
 ```
 
 EEVEE gives one material 14 vertex layers. Each different mask, colour layer or UV map it reads uses one, inside node
-groups too. A UV map read by a Normal Map or Tangent node counts. A Noise texture with nothing plugged into Vector
-costs two. Object attributes cost nothing.
+groups too. A normal map costs one more, even on the UV map a texture already reads. A Noise texture with nothing
+plugged into Vector costs one, and the Generated output of Texture Coordinate costs two. Object attributes cost nothing.
 A face built from parts gets there quietly: blush, lids, lip wash, brow shade, hairline and neck each bring a mask,
 and no single part is at fault. The part you added last gets the blame.
 
@@ -41,7 +41,7 @@ Blender 5.3 on an Apple M4. A flat test skin adds up 24 masks and is compared wi
 | Cycles, packed | 6 | 0.000 |
 | EEVEE, packed | 6 | 0.004 |
 
-Run it again with `tests/python/test_blender_mask_pack.py`. It also covers two meshes sharing a
+Those figures are for one plain sheet. Run the wider test with `tests/python/test_blender_mask_pack.py`. It also covers two meshes sharing a
 material, and the edge: 14 layers draw and 15 don't. The test needs Blender and is skipped without it, as in CI. We have not measured the limit on other graphics cards or older versions.
 
 Check every painted character in both renderers before a long job. A Cycles still says nothing about the EEVEE preview.

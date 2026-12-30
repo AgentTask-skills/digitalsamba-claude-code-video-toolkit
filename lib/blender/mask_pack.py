@@ -8,11 +8,13 @@ import bpy
 import numpy as np
 
 MOST = 14
-GENERATED = ("generated 1", "generated 2")      # texture coordinates nobody plugged in cost two
+GENERATED = ("generated 1", "generated 2")      # the Generated output costs two, a texture with nothing in Vector one
+FREE = ("TEX_WHITE_NOISE", "TEX_ENVIRONMENT")    # these cost nothing with nothing in Vector
 
 
 def _reads(tree, seen=()):
-    """(node, layer) for every vertex layer a node tree draws with, node groups included."""
+    """(node, layer) for every vertex layer a node tree draws with, node groups included. A chain that never reaches the
+    output, or sits behind a muted link, is counted although EEVEE drops it."""
     for n in tree.nodes:
         if n.mute or (n.outputs and not any(o.is_linked for o in n.outputs)):
             continue
@@ -22,16 +24,20 @@ def _reads(tree, seen=()):
             yield n, n.attribute_name
         elif n.type == "VERTEX_COLOR":
             yield n, n.layer_name
-        elif n.type in ("UVMAP", "NORMAL_MAP", "TANGENT"):
-            if n.type != "TANGENT" or n.direction_type == "UV_MAP":
-                yield n, n.uv_map or "default UV"
+        elif n.type == "UVMAP":
+            yield n, n.uv_map or "default UV"
+        elif n.type == "NORMAL_MAP":
+            if n.space == "TANGENT":                        # a layer of its own, beside the UV map it follows
+                yield n, "tangent of " + (n.uv_map or "default UV")
+        elif n.type == "TANGENT":
+            yield n, "tangent of " + (n.uv_map or "default UV") if n.direction_type == "UV_MAP" else GENERATED[0]
         elif n.type == "TEX_COORD":
             if n.outputs["UV"].is_linked:
                 yield n, "default UV"
             if n.outputs["Generated"].is_linked:
                 yield from ((n, g) for g in GENERATED)
-        elif n.type.startswith("TEX_") and (v := n.inputs.get("Vector")) and v.enabled and not v.is_linked:
-            yield from ((n, g) for g in (("default UV",) if n.type == "TEX_IMAGE" else GENERATED))
+        elif n.type.startswith("TEX_") and n.type not in FREE and (v := n.inputs.get("Vector")) and v.enabled and not v.is_linked:
+            yield n, "default UV" if n.type == "TEX_IMAGE" else GENERATED[0]
 
 
 def used(mat):
