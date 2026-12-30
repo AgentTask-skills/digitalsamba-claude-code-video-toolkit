@@ -1283,18 +1283,7 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
         faces = {f for v in near for f in v.link_faces}
         edges = {e for f in faces for e in f.edges}
         bmesh.ops.bisect_plane(bm, geom=[*near, *edges, *faces], dist=1e-6, plane_co=at, plane_no=normal)
-        past = lambda v: (v.co - at).dot(normal) > 1e-5 and (v.co - at).length < 0.3  # noqa: E731
-        stack, beyond = [v for v in gone if past(v)], 0
-        while stack:  # (and the creases and flecks beyond the plane that were not skin's colour)
-            v = stack.pop()
-            for e in v.link_edges:
-                u = e.other_vert(v)
-                if u not in gone and past(u):
-                    if skin and skin.find(u.co)[2] > NEAR_SKIN:  # (a coat the hand is fused to, a cup it holds)
-                        beyond += 1
-                        continue
-                    gone.add(u)
-                    stack.append(u)
+        beyond = _take_past(gone, at, normal, skin)
         if beyond:
             print(f"fit: WARN hands, the old hand is joined to something past the cuff that is not hand ({beyond} edges): "
                   "that stays, with a hole where the hand was")
@@ -1311,6 +1300,26 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     bm.to_mesh(body.data)
     bm.free()
     return out, pieces
+
+
+def _take_past(gone, at, normal, skin=None) -> int:
+    """Add to `gone` what is joined to it past the plane of a cut: the creases and flecks that were not skin's colour.
+    With `skin` (a tree of the old hand's own points) only what is near it, since a hand can be fused to a coat or hold a
+    cup. Returns how many edges led on to such a thing."""
+    past = lambda v: (v.co - at).dot(normal) > 1e-5 and (v.co - at).length < 0.3  # noqa: E731
+    stack, beyond = [v for v in gone if past(v)], 0
+    while stack:
+        v = stack.pop()
+        for e in v.link_edges:
+            u = e.other_vert(v)
+            if u in gone or not past(u):
+                continue
+            if skin and skin.find(u.co)[2] > NEAR_SKIN:
+                beyond += 1
+                continue
+            gone.add(u)
+            stack.append(u)
+    return beyond
 
 
 def _hem_cuff(bm, at, normal, radius):
@@ -1338,7 +1347,7 @@ def _hem_cuff(bm, at, normal, radius):
 
 def _scraps(bm, hands, most=400, touched=None) -> int:
     """Remove what is left of a hand taken off: small loose pieces, all of them past the cuff
-and within the hand's reach (a cuff band or a watch modelled on its own has its near edge behind that line, and stays)
+    and within the hand's reach (a cuff band or a watch modelled on its own has its near edge behind that line, and stays)
     (the cloth-coloured creases of a palm stay behind when it goes by colour, and float by the new one)."""
     seen, gone = set(), []
     for first in bm.verts:

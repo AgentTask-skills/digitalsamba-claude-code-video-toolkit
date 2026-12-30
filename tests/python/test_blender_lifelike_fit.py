@@ -440,6 +440,30 @@ assert not any(e.is_boundary for e in bm.edges if all(abs(v.co.x) < 1e-6 for v i
 assert max(v.co.x for v in bm.verts) < 1e-6
 """)
 
+    def test_a_coat_the_old_hand_is_fused_to_stays(self):
+        self.probe("""
+import sys
+sys.path.insert(0, "lib/blender")
+import bmesh
+from mathutils import Matrix, Vector
+from mathutils.kdtree import KDTree
+import hands
+
+bm = bmesh.new()                              # a sheet in 5 mm steps: the hand to y = 0.05, a crease in it, coat above
+bmesh.ops.create_grid(bm, x_segments=20, y_segments=40, size=0.5, matrix=Matrix.Translation((0.06, 0.05, 0)) @ Matrix.Diagonal((0.1, 0.2, 1, 1)))
+hand = {v for v in bm.verts if v.co.y < 0.05 and v.co.x > 0.03}
+crease = {v for v in hand if abs(v.co.y) < 0.006}
+skin = KDTree(len(hand - crease))
+for i, v in enumerate(hand - crease):
+    skin.insert(v.co, i)
+skin.balance()
+gone = hand - crease
+beyond = hands._take_past(gone, Vector((0.03, 0, 0)), Vector((1, 0, 0)), skin)
+assert crease <= gone and beyond > 0
+assert max(v.co.y for v in gone) < 0.05 + hands.NEAR_SKIN + 0.001, max(v.co.y for v in gone)
+assert all(v in hand or v.co.x > 0.03 for v in gone)
+""")
+
     def test_a_torn_hand_is_refused_and_a_whole_one_passes(self):
         self.probe("""
 import sys
