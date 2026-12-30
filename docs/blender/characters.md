@@ -265,6 +265,23 @@ rig, so the same verbs and shots work on it. The pattern, one step each:
    wrist is cut by the hand inside it (creases at its edge, skin through the cloth in slits, 45% of the last
    6 cm of one cuff on the hand's bones). With the setting that cloth goes to the forearm (2.5% left) and the
    cuff is a stiff ring the hand turns in. Not for a bare arm.
+   **A torn hand stops the fit.** Five fingers found says nothing about holes. One pair of hands was counted as
+   whole with 461 faces loose from the wrist, and the fingers fell to pieces when they bent. The fit now looks for
+   pieces that are not joined to the wrist and adds up the open edges past it. Good hands have a pinhole or a stray
+   triangle (up to 0.24 hand lengths of open edge on eight hands), and the two torn ones had 2.0 and 10.9. Over 1.0
+   the hand is dropped and the good one goes on both arms. With both torn it stops with `FAIL hands`: name another model's open hands as the hands model.
+   **Nothing of the old hands is left behind.** Creases in a carved palm and shadows between fingers are not skin's
+   colour, so taking the hands off by colour left scraps floating beside the new ones. Loose pieces that touched the
+   old hand and lie past the cuff now go with it. Where the colour cut runs through a finger the sleeve is cut straight
+   inside the cuff and its edge folded in. A coat or a cup the old hand was joined to stays, with a `WARN`. The cut cuff stays with the forearm unless `"cuff_with_forearm": false` says not to.
+   **Skin and sleeve too alike.** For a ruddy hand in a rust sleeve no `hue` works. `"at_wrist": true` cuts at the
+   wrist joint instead (not for a bare arm). The fit does this by itself when the hands are the body's own and the lengths found by colour
+   disagree by a fifth or more. A dark cuff band in the picture the model is made from avoids the trouble.
+   **Another person's hands.** `"broad": [1.4, 1.3]` makes them that much wider and thicker for a square hand.
+   Hands from another person whose skin is far from this one's keep their own colour unless `"tint_limit": 3.0` allows a
+   tint that big. The body's own hands are never tinted.
+   Experimental: `"split_fingers": true` opens three gaps on a flat hand whose four fingers came joined. It can tear
+   the hand, and then the check above refuses it. Asking for fanned fingers in the picture works better.
    **A body in an A-pose stands relaxed once its hands have bones.** Kept whole on one bone, open hands hang
    as they were made: palms back, fingers apart, on a wrist joint read off a still (one was 5.6 cm from the
    cuff, out in the hand, so the hand bent at its knuckles and its heel stayed in the sleeve). Naming the
