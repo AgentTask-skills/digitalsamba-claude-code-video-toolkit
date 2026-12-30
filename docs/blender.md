@@ -449,6 +449,7 @@ imported rigs whose actions become verbs.
 | `BlenderClip ... was rendered at 24 fps` | The spec's `fps` isn't the composition's. Set it and render the clips again |
 | The laptop's picture is dull or tinted | The default AgX view compresses colour. For a picture that must match a flat scene, set `"look": {"view": "Standard"}` |
 | The transparent clip has a black background in a player | The player ignores VP9 alpha. Chrome and Remotion read it; use `--prores` for editors |
+| A painted character is magenta in EEVEE and right in Cycles | Its material reads too many vertex layers. [Pack the masks](blender/discoveries/eevee-mask-limit.md) |
 | EEVEE fails or crawls on a headless Linux box | No GPU. Install Mesa's software renderer for a slow EEVEE, or use `--engine cycles` |
 | `screen video ... is 30 fps and the spec is 24 fps` | A screen plays one video frame per scene frame. Render the video at the spec's `fps`, or change the spec's |
 | `cast member 'maya': hair.style is one of ...` | A character field that isn't one of its choices. Pick from the list in the message |
