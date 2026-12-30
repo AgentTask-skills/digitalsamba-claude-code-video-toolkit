@@ -29,6 +29,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.kdtree import KDTree
 
 D = bpy.data
 NAMES = ("index", "middle", "ring", "little")
@@ -391,6 +392,8 @@ class TornHand(ValueError):
 
 
 TORN = 1.0          # open edges past the wrist, as a share of the hand's length: good hands came to 0 to 0.24, torn ones to 2.0 and 10.9
+NEAR_SKIN = 0.02    # what is joined to a torn hand and this near its skin (m) is a crease or a shadow of it, and goes with it
+ON_SKIN = 0.005    # a piece that nowhere stands further than this off the hand (m) lies on it
 LOOSE_PIECE = 0.002  # a piece not joined to the wrist, as a share of the skin: stray triangles are 0.0001, lost finger parts 0.003 and up
 
 
@@ -399,9 +402,11 @@ def _torn_cut(co, ed, found) -> float:
     lost part of the hand, taking it off the body leaves the rest of it behind."""
     keep = found["verts"]
     a, b = ed[keep[ed[:, 0]] != keep[ed[:, 1]]].T
-    rim = np.where(keep[a], a, b)
-    past = (co[rim] - np.array(found["centre"])) @ np.array(found["normal"]) > 0.25 * found["length"]
-    return float(np.linalg.norm(co[a] - co[b], axis=1)[past].sum()) / found["length"]
+    rim = np.zeros(len(co), dtype=bool)
+    rim[np.where(keep[a], a, b)] = True
+    rim &= (co - np.array(found["centre"])) @ np.array(found["normal"]) > 0.25 * found["length"]
+    along = ed[rim[ed[:, 0]] & rim[ed[:, 1]]]
+    return float(np.linalg.norm(co[along[:, 0]] - co[along[:, 1]], axis=1).sum()) / found["length"]
 
 
 def _check_skin(hand, wrist, leaves):
@@ -427,7 +432,13 @@ def _check_skin(hand, wrist, leaves):
                             piece.append(f)
                             todo.append(f)
             share = sum(f.calc_area() for f in piece) / whole
-            if first is not centre and share > LOOSE_PIECE:
+            if first is centre:
+                main = {v for f in piece for v in f.verts}  # (a nail or a ring modelled on its own lies on this)
+                skin = KDTree(len(main))
+                for v in main:
+                    skin.insert(v.co, v.index)
+                skin.balance()
+            elif share > LOOSE_PIECE and any(skin.find(v.co)[2] > ON_SKIN for f in piece for v in f.verts):
                 loose += share
         if loose:
             raise TornHand(f"{100 * loose:.1f}% of its skin is in pieces detached from the wrist")
@@ -580,9 +591,14 @@ def split_webs(hand, wrist) -> bool:
 
 
 def two_rows(tips, length: float) -> bool:
-    """Whether fingertips (across the hand, out of the palm; in order across) of a hand `length` long stand in two rows:
-    two neighbours nearly in line with each other and a quarter of the hand apart in depth."""
-    return any(b[0] - a[0] < 0.35 * length / 4 and abs(b[1] - a[1]) > 0.25 * length for a, b in zip(tips, tips[1:]))
+    """Whether fingers of a hand `length` long stand in two rows, one behind the other. `tips` are (across the hand, tip out
+    of the palm, root out of the palm), in order across. Two neighbours nearly in line with each other and a quarter of the
+    hand apart in depth, at the tip and at the root: a finger curled beside a straight one parts at the tip only."""
+    return any(b[0] - a[0] < 0.35 * length / 4 and abs(b[1] - a[1]) > 0.25 * length and abs(b[2] - a[2]) > ROWS_APART * length
+               for a, b in zip(tips, tips[1:]))
+
+
+ROWS_APART = 0.15
 
 
 def find_fingers(hand, wrist: Vector, leaves: Vector, side_is: int | None = None, *, split=False, palm_start=False) -> dict:
@@ -682,9 +698,14 @@ def find_fingers(hand, wrist: Vector, leaves: Vector, side_is: int | None = None
         f["x"], f["h"] = (f["tip_at"] - wrist).dot(across), (f["tip_at"] - wrist).dot(axis)
     rest.sort(key=lambda f: f["x"])
     gap = max(0.006, float(np.median(np.diff([f["x"] for f in rest])))) if len(rest) > 1 else 0.02
+    def root_depth(f):
+        own = np.array(f["verts"])
+        low = own[h[own] <= np.percentile(h[own], 20)]
+        return float(((co[low] - np.array(wrist)) @ np.array(normal)).mean())
+
     # A model made from views that do not agree (palms to the front, the hands edge on from the side) can come with both
     # hands in one: its fingers stand in two rows, one behind the other.
-    if two_rows([(f["x"], (f["tip_at"] - wrist).dot(normal)) for f in rest], length):
+    if two_rows([(f["x"], (f["tip_at"] - wrist).dot(normal), root_depth(f)) for f in rest], length):
         raise SystemExit("hands: two fingers stand one behind the other: the model has two hands in one (its views did not agree "
                          "about the hands). Use another person's hands")
     for f in rest:
@@ -1064,18 +1085,26 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     body_col, _ = _colours(body)
     donor_col, donor_img = _colours(donor)
     cut, why = [], None
-    own = {side: find_hand(body, side, body_col, hue_tol, light) for side in (1, -1)}
     told = (hue_tol if donor_hue_tol is None else donor_hue_tol, light if donor_light is None else donor_light)
-    given = {side: find_hand(donor, side, donor_col, *told) for side in (1, -1)}
     # The body's own model gives it its hands, so the two must be as long. Where they are not, colour has lost the
     # cuff (a ruddy hand in a rust-red sleeve): both are cut at the wrist joint instead.
     def by_joint(ob, side, col, tol, lit):
         sd = "L" if side > 0 else "R"
         return hand_at_wrist(ob, side, src["wr" + sd], src["wr" + sd] - src["el" + sd], col, tol, lit)
 
-    if at_wrist:
-        own = {side: by_joint(body, side, body_col, hue_tol, light) for side in (1, -1)}
-    if own_model:
+    def by_colour(ob, side, *how):
+        try:
+            return find_hand(ob, side, *how)
+        except SystemExit as error:
+            if not own_model:
+                raise
+            print(f"fit: {error}. Cut at the wrist joint instead")
+            return by_joint(ob, side, *how)
+
+    own = {side: (by_joint if at_wrist else by_colour)(body, side, body_col, hue_tol, light) for side in (1, -1)}
+    given = {side: by_colour(donor, side, donor_col, *told) for side in (1, -1)}
+    # (a bare arm has no cuff to lose, and its clean cut across the wrist would be lost)
+    if own_model and not any(h.get("bare") for h in [*own.values(), *given.values()]):
         alike = sum(h["length"] for h in own.values()) / sum(h["length"] for h in given.values())
         if not SAME_HANDS[0] < alike < SAME_HANDS[1]:
             print(f"fit: hands, by colour the body's own are {alike:.2f} of the same hands' length: cut at the wrist joint instead")
@@ -1114,10 +1143,10 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     # the better formed of the two is used for both arms: as it is on the arm it belongs to (which hand it is
     # shows in the order of thumb, fingers and palm), and mirrored on the other. The two hands then match.
     if not cut and torn:
-        message = "hands: " + ". ".join(torn) + ". No intact donor. Check cuff colours or use another hands model."
+        message = "hands: " + ". ".join(torn + ([str(why).removeprefix("hands: ")] if why is not None else [])) + ". No intact donor. Check cuff colours or use another hands model."
         print("fit: FAIL " + message, flush=True)
         raise SystemExit(message)
-    if not cut and why is not None and not split_fingers:
+    if not cut and why is not None:
         raise why
     if not cut:
         raise SystemExit("hands: neither hand has five digits after opening the webs")
@@ -1208,13 +1237,17 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
         skins.append((mine["skin"], theirs["skin"]))
         if mine.get("bare"):  # (no cuff over the join: `seal` closes the arm's end onto the hand, once it has weights)
             piece["bare_cut"] = [*mine["cut"], *mine["normal"], mine["radius"]]
-            cuts.append((mine["cut"], mine["normal"], mine["radius"]))
+            cuts.append((mine["cut"], mine["normal"], mine["radius"], None))
         if not mine.get("bare") and _torn_cut(body_co, body_ed, mine) > TORN:
             # Colour excludes patches of the old palm and fingers. Bisect just
             # inside the cuff and remove the entire connected distal surface.
             normal, radius = mine["normal"], mine["radius"]
             at = mine["centre"] - normal * (0.22 * radius)
-            cuts.append((at, normal, radius))
+            skin = KDTree(int(mine["verts"].sum()))
+            for i, at_skin in enumerate(body_co[mine["verts"]]):
+                skin.insert(at_skin, i)
+            skin.balance()
+            cuts.append((at, normal, radius, skin))
             hems.append((sd, at, normal, radius))
             piece["trimmed_cuff"] = True
             old |= mine["verts"] & (((body_co - np.array(at)) @ np.array(normal)) > 1e-5)
@@ -1243,7 +1276,7 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
     bm.from_mesh(body.data)
     bm.verts.ensure_lookup_table()
     gone = {v for v in bm.verts if old[v.index]}
-    for at, normal, radius in cuts:
+    for at, normal, radius, skin in cuts:
         # a bare arm is cut across with a plane, so its end is a clean ring: taking the hand's vertices away
         # leaves the edge of whatever triangles straddled the wrist, a ragged ring with nothing over it
         near = [v for v in bm.verts if (v.co - at).length < 4 * radius]
@@ -1251,19 +1284,25 @@ def graft(body, donor, src: dict, faces: int = 9000, scale: float | None = None,
         edges = {e for f in faces for e in f.edges}
         bmesh.ops.bisect_plane(bm, geom=[*near, *edges, *faces], dist=1e-6, plane_co=at, plane_no=normal)
         past = lambda v: (v.co - at).dot(normal) > 1e-5 and (v.co - at).length < 0.3  # noqa: E731
-        stack = [v for v in gone if past(v)]
+        stack, beyond = [v for v in gone if past(v)], 0
         while stack:  # (and the creases and flecks beyond the plane that were not skin's colour)
             v = stack.pop()
             for e in v.link_edges:
                 u = e.other_vert(v)
                 if u not in gone and past(u):
+                    if skin and skin.find(u.co)[2] > NEAR_SKIN:  # (a coat the hand is fused to, a cup it holds)
+                        beyond += 1
+                        continue
                     gone.add(u)
                     stack.append(u)
+        if beyond:
+            print(f"fit: WARN hands, the old hand is joined to something past the cuff that is not hand ({beyond} edges): "
+                  "that stays, with a hole where the hand was")
     # Run after every graft, including a borrowed donor. A nearby button or
     # other unrelated small island never touched the removed hand.
     touched = {e.other_vert(v) for v in gone for e in v.link_edges if e.other_vert(v) not in gone}
     bmesh.ops.delete(bm, geom=list(gone), context="VERTS")
-    left = _scraps(bm, [(own[side]["centre"], own[side]["length"]) for side in (1, -1)], touched=touched)
+    left = _scraps(bm, [(own[side]["centre"], own[side]["length"], own[side]["normal"]) for side in (1, -1)], touched=touched)
     if left:
         print(f"fit: hands, {left} vertices of the old hands were left in loose scraps: removed")
     for sd, at, normal, radius in hems:
@@ -1298,7 +1337,8 @@ def _hem_cuff(bm, at, normal, radius):
 
 
 def _scraps(bm, hands, most=400, touched=None) -> int:
-    """Remove what is left of a hand taken off: small loose pieces, all of them within the hand's reach of its wrist
+    """Remove what is left of a hand taken off: small loose pieces, all of them past the cuff
+and within the hand's reach (a cuff band or a watch modelled on its own has its near edge behind that line, and stays)
     (the cloth-coloured creases of a palm stay behind when it goes by colour, and float by the new one)."""
     seen, gone = set(), []
     for first in bm.verts:
@@ -1315,7 +1355,7 @@ def _scraps(bm, hands, most=400, touched=None) -> int:
                         stack.append(u)
         if len(piece) >= most or (touched is not None and touched.isdisjoint(piece)):
             continue
-        if any(all((v.co - at).length < 1.1 * reach for v in piece) for at, reach in hands):
+        if any(all((v.co - at).length < 1.1 * reach and (v.co - at).dot(way) > 0 for v in piece) for at, reach, way in hands):
             gone += piece
     bmesh.ops.delete(bm, geom=gone, context="VERTS")
     return len(gone)
@@ -1331,7 +1371,6 @@ def seal(body, pieces) -> list:
     Each vertex of that ring goes to the nearest point of the hand's skin and takes the weights the hand has
     there, so the join stays shut when the wrist bends; the arm above it follows, less and less, over
     SEAL_BAND. Returns, for each bare arm, the widest gap between ring and hand before and after (m)."""
-    from mathutils.kdtree import KDTree
     names = {g.index: g.name for g in body.vertex_groups}
     out = []
     for piece in pieces:
@@ -1437,7 +1476,6 @@ def join(body, pieces) -> int:
     the light breaks along the ring and the join shows as a line however well the colours match. The vertices
     of both on the ring are given one normal between them (the mean of those within a few millimetres), and
     the mesh keeps those normals. Returns how many vertices were given a shared normal."""
-    from mathutils.kdtree import KDTree
     cuts = [(Vector(list(p["bare_cut"])[:3]), Vector(list(p["bare_cut"])[3:6]), list(p["bare_cut"])[6])
             for p in pieces if "bare_cut" in p.keys()]
     for o in bpy.context.view_layer.objects:
