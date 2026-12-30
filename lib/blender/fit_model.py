@@ -31,7 +31,9 @@ as the left is (x positive). And "hands": {"model": "open_hands.glb", "scale": 0
 brown or tan sleeves; donor_hue: the same for the hands model, `hue` unless given; "light": 0.6 and "donor_light"
 leave out what is under that share of the fingertips' brightness, for a dark sleeve of skin's own hue; the hands
 model may be the body's own model when its fingers are apart; "wrist": 0.21 puts a bare arm's wrist that far up
-from the fingertips, where the arm's narrowest slice is not the wrist)
+from the fingertips, where the arm's narrowest slice is not the wrist; "at_wrist": true cuts the body's own hands off at the
+wrist joint, for skin and sleeve too alike to tell apart; "broad": [1.4, 1.3] makes a borrowed hand that much wider and thicker). Experimental "split_fingers": true
+opens three gaps on a flat hand with a free thumb and four joined fingertips before looking for the fingers
 (hands.py: the donor's hands are sized to the body's own unless `scale` says, the wrist joint moves to the cuff
 whatever `wr` says, and `smooth` flattens a lump on both hands, in cm from the middle of the knuckle row), and in
 "face", "brows_hidden": [0] for a brow under a fringe. "lid": 0.3 rests the upper lids over that share of the eye
@@ -1327,6 +1329,8 @@ def main():
             print(f"fit: hands, the hands model is {1 / span:.2f}x the body's arm span: scaled to match before "
                   "its hands are looked for")
         hand_graft.BARE_WRIST_AT = float(fit["hands"]["wrist"]) if fit["hands"].get("wrist") else None
+        # (hands borrowed from another person can be far from this body's skin: "tint_limit" lets them be matched)
+        hand_graft.TINT_LIMIT = float(fit["hands"].get("tint_limit", hand_graft.TINT_LIMIT))
         fingers, pieces = hand_graft.graft(body, donor, src, int(fit["hands"].get("faces", 9000)),
                                            float(fit["hands"]["scale"]) if "scale" in fit["hands"] else None,
                                            lumps=fit["hands"].get("smooth", ()),
@@ -1336,6 +1340,9 @@ def main():
                                                         if "donor_light" in fit["hands"] else None),
                                            donor_hue_tol=(float(fit["hands"]["donor_hue"]) if "donor_hue" in fit["hands"]
                                                           else None),
+                                           own_model=(Path(args.fit).resolve().parent / donor_path).resolve() == Path(args.model).resolve(),
+                                           at_wrist=bool(fit["hands"].get("at_wrist", False)), broad=fit["hands"].get("broad"),
+                                           split_fingers=bool(fit["hands"].get("split_fingers", False)),
                                            side_from_arm=bool(fit["hands"].get("side_from_arm", False)))
         D.objects.remove(donor)
     proxy, proxy_rig = clay_proxy(src)
@@ -1380,13 +1387,14 @@ def main():
                   f"{joined} edges run from it straight to the body (limit {ARM_JOINED_LIMIT}), and the skin will hang "
                   "from the arm to the hip as it moves. The elbow or wrist is likely off the arm: measure that side's "
                   "arm by slices and give its joints in `joints_right` (or correct `joints`)")
-    if pieces and fit["hands"].get("cuff_with_forearm"):
+    if pieces:
         # With its own hands taken off, what the body still has on a hand's bones is the end of the sleeve. A
         # wide cuff that turns with the wrist is cut by the hand inside it: the cloth creases at its edge and
         # the skin shows through in slits. The setting gives that cloth to the forearm, so the cuff is a stiff
         # ring the hand turns in. (Not for a bare arm, whose end is drawn onto the hand below.)
         for piece, sd in zip(pieces, "LR"):
-            if "bare_cut" in piece.keys():
+            # Hold a newly hemmed cuff rigid unless the fit explicitly opts out.
+            if "bare_cut" in piece.keys() or not fit["hands"].get("cuff_with_forearm", "trimmed_cuff" in piece.keys()):
                 continue
             fore = body.vertex_groups.get("fore." + sd)
             mine = {g.index for g in body.vertex_groups if g.name.endswith("." + sd)

@@ -264,7 +264,7 @@ hands.find_hand = lambda ob, side, *a: {"centre": None, "normal": None, "side": 
 def cut(donor, theirs, name, faces):
     ob = bpy.data.objects.new(name, bpy.data.meshes.new(name)); ob["side"] = theirs["side"]; return ob
 hands.cut_hand = cut
-def fingers(piece, *a):
+def fingers(piece, *a, **_):
     side = piece["side"]
     if side in bad:
         raise SystemExit(f"hands: found 2 finger(s) on hand {side}")
@@ -285,6 +285,105 @@ except SystemExit as error:
     assert "found 2 finger" in str(error)
 else:
     raise AssertionError("two bad hands were accepted")
+""")
+
+    def test_a_crease_in_the_palm_is_hand_and_a_sleeve_is_not(self):
+        self.probe("""
+import sys
+import numpy as np
+sys.path.insert(0, "lib/blender")
+import hands
+
+n, m = 12, 40                                 # a strip of skin 1 cm apart, with a sleeve past row 30
+at = lambda i, j: i * m + j
+co = np.array([(0.01 * i, 0.01 * j, 0) for i in range(n) for j in range(m)])
+ed = np.array([(at(i, j), at(i + 1, j)) for i in range(n - 1) for j in range(m)]
+              + [(at(i, j), at(i, j + 1)) for i in range(n) for j in range(m - 1)])
+flood = np.array([j < 30 for i in range(n) for j in range(m)])
+crease = [at(5, 10), at(5, 11), at(6, 11)]
+flood[crease] = False
+assert hands._specks(ed, flood, co) == set(crease)
+seen = set(np.nonzero(flood)[0].tolist())
+assert not hands._close(ed, flood, co, seen, hands.MARKED) and not flood[crease].any()   # one crease beside a whole cuff
+assert hands._close(ed, flood, co, seen) and flood[crease].all() and set(crease) <= seen
+flood[crease] = True
+patch = np.zeros(len(co), dtype=bool)         # skin's colour again on the sleeve: not joined to the hand
+patch[[at(5, 35), at(5, 36)]] = True
+got = hands._joined(ed, flood | patch, [at(0, 0)])
+assert (got == flood).all()
+""")
+
+    def test_what_is_left_of_a_hand_goes_and_the_body_stays(self):
+        self.probe("""
+import sys
+import bpy, bmesh
+from mathutils import Vector, Matrix
+sys.path.insert(0, "lib/blender")
+import hands
+
+bm = bmesh.new()
+for x in (0.05, 0.60):                        # a scrap by the wrist, and a button as small far from it
+    bmesh.ops.create_cube(bm, size=0.01, matrix=Matrix.Translation((x, 0, 0)))
+bmesh.ops.create_grid(bm, x_segments=30, y_segments=30, size=0.02)  # near the wrist and too big to be a scrap
+before = len(bm.verts)
+assert hands._scraps(bm, [(Vector((0, 0, 0)), 0.18)]) == 8
+assert len(bm.verts) == before - 8
+""")
+
+    def test_two_hands_in_one_are_told_by_their_two_rows_of_fingers(self):
+        self.probe("""
+import sys
+sys.path.insert(0, "lib/blender")
+import hands
+
+one = [(-0.03, 0.0), (-0.01, 0.005), (0.01, 0.006), (0.03, 0.0)]
+assert not hands.two_rows(one, 0.18)
+curled = [(-0.03, 0.0), (-0.01, 0.05), (0.01, 0.0), (0.03, 0.0)]    # one finger bent, beside the others
+assert not hands.two_rows(curled, 0.18)
+assert hands.two_rows(sorted(one + [(-0.028, 0.08), (0.012, 0.09)]), 0.18)
+""")
+
+    def test_a_torn_hand_is_refused_and_a_whole_one_passes(self):
+        self.probe("""
+import sys
+import bpy, bmesh
+from mathutils import Vector, Matrix
+sys.path.insert(0, "lib/blender")
+import hands
+
+def made(break_it):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.09, 0, 0)) @ Matrix.Diagonal((0.18, 0.06, 0.02, 1)))
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=6, use_grid_fill=True)
+    bm.normal_update()
+    break_it(bm)
+    me = bpy.data.meshes.new("hand"); bm.to_mesh(me); bm.free()
+    return bpy.data.objects.new("hand", me)
+
+def pinhole(bm):
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[max(bm.faces, key=lambda f: f.calc_center_median().x)], context="FACES_ONLY")
+    tiny = [bm.verts.new((0.1 + x, 0.05, 0)) for x in (0, 0.0005)] + [bm.verts.new((0.1, 0.0505, 0))]
+    bm.faces.new(tiny)
+
+def holes(bm):
+    top = [f for f in bm.faces if f.calc_center_median().x > 0.06 and f.normal.z > 0.9]
+    out = top[::2]                            # every other face of the back of the hand: still one piece
+    bmesh.ops.delete(bm, geom=out, context="FACES_ONLY")
+
+def scrap(bm):
+    bmesh.ops.create_cube(bm, size=0.005, matrix=Matrix.Translation((0.2, 0, 0)))
+
+wrist, leaves = Vector((0, 0, 0)), Vector((1, 0, 0))
+hands._check_skin(made(lambda bm: None), wrist, leaves)
+hands._check_skin(made(pinhole), wrist, leaves)
+for fault, says in ((holes, "of open edge"), (scrap, "detached from the wrist")):
+    try:
+        hands._check_skin(made(fault), wrist, leaves)
+    except hands.TornHand as error:
+        assert says in str(error), error
+    else:
+        raise AssertionError(f"{fault.__name__}: a torn hand was accepted")
 """)
 
 
